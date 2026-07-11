@@ -36,6 +36,7 @@ import { sessionsAtom } from "@src/store/session/sessionAtom/atoms";
 import type { Session } from "@src/store/session/sessionAtom/types";
 import { workstationActiveSessionIdAtom } from "@src/store/session/viewAtom";
 
+import { kickCommentTaskRunner } from "./commentTaskRunner";
 import { org2CloudAuthAtom } from "./org2CloudAuthAtom";
 import {
   COMMENTS_CHANGED_EVENT,
@@ -197,7 +198,9 @@ export function useOrg2CloudRealtime(): void {
             // retracts local sessions.
             void refetchRef.current().finally(() => {
               org2CloudSyncEngine.invalidateOrgInbound(orgId);
-              void org2CloudSyncEngine.runSyncPassAndWaitForDrain();
+              void org2CloudSyncEngine
+                .runSyncPassAndWaitForDrain()
+                .then(() => kickCommentTaskRunner());
             });
             // The signal covers cloud_sessions too — refresh the sidebar's
             // TEAM SESSIONS rows (teammate shared/forked/retracted a session).
@@ -302,6 +305,7 @@ export function useOrg2CloudRealtime(): void {
             return { ...current, [key]: (current[key] ?? 0) + 1 };
           });
           bumpRemoteSessionsVersion(orgId);
+          kickCommentTaskRunner();
         },
         onSync: (state) => {
           const byUser: Record<string, Org2CloudPresenceEntry> = {};

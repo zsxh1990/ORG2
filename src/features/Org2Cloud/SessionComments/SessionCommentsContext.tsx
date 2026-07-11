@@ -44,13 +44,12 @@ import { createLogger } from "@src/hooks/logger";
 import { COLLAB_SESSION_ACCESS_MODE } from "@src/store/collaboration/types";
 import type { RemoteTeammateSessionMetadata } from "@src/store/collaboration/types";
 import type { Session } from "@src/store/session/sessionAtom/types";
-import { TERMINAL_STATUSES } from "@src/types/session/session";
 
+import { collectAddressableThreads } from "../addressComments";
 import {
-  buildAddressCommentsBriefing,
-  collectAddressableThreads,
-  parseAddressReplies,
-} from "../addressComments";
+  addressRunActiveAtom,
+  runAddressCommentsRound,
+} from "../addressCommentsRun";
 import {
   agentTaskRunnerSettingsAtom,
   resolveAgentRunnerSettings,
@@ -66,7 +65,6 @@ import type {
   CommentTaskRunnerDeps,
   CommentTaskWorkspaceChoice,
 } from "../commentTaskRunner";
-import { readRunSummaryFromEventStore } from "../commentTaskRunner";
 import { org2CloudAccessSettingsAtom } from "../org2CloudAccessSettings";
 import { org2CloudAuthAtom } from "../org2CloudAuthAtom";
 import {
@@ -551,7 +549,10 @@ export const SessionCommentsProvider: React.FC<
   );
 
   // --- Address comments (batch in-place follow-up) ---
-  const [addressRunActive, setAddressRunActive] = useState(false);
+  const addressRunActiveMap = useAtomValue(addressRunActiveAtom);
+  const addressRunActive = Boolean(
+    localSessionId && addressRunActiveMap[localSessionId]
+  );
   const addressableThreads = useMemo(
     () => collectAddressableThreads(comments),
     [comments]
@@ -561,62 +562,16 @@ export const SessionCommentsProvider: React.FC<
   const canAddressInPlace = Boolean(
     session && !session.importedFrom && target && unresolvedThreadCount > 0
   );
-  const eventsRef = useRef(events);
-  useEffect(() => {
-    eventsRef.current = events;
-  }, [events]);
 
   const addressAllCommentsImpl = useCallback(async (): Promise<void> => {
-    if (!target || !session || addressRunActive) return;
-    const localSessionId = session.session_id;
-    const threads = collectAddressableThreads(comments).map((thread) => {
-      const head = comments.find((candidate) => candidate.id === thread.headId);
-      const anchorEvent = head?.eventId
-        ? eventsRef.current?.find((event) => event.id === head.eventId)
-        : undefined;
-      const anchorText = (anchorEvent as { displayText?: string } | undefined)
-        ?.displayText;
-      return anchorText ? { ...thread, anchorExcerpt: anchorText } : thread;
+    if (!target || !session) return;
+    await runAddressCommentsRound({
+      orgId: target.orgId,
+      cloudSessionId: target.sessionId,
+      localSessionId: session.session_id,
     });
-    if (threads.length === 0) return;
-    setAddressRunActive(true);
-    try {
-      const briefing = buildAddressCommentsBriefing(threads);
-      await SessionService.sendMessage({
-        sessionId: localSessionId,
-        content: briefing.content,
-        displayText: briefing.displayText,
-      });
-      const deadline = Date.now() + 15 * 60_000;
-      for (;;) {
-        await new Promise((resolve) => setTimeout(resolve, 4000));
-        const { status } = await SessionService.getStatus({
-          sessionId: localSessionId,
-        });
-        if (TERMINAL_STATUSES.has(String(status))) break;
-        if (Date.now() > deadline) {
-          throw new Error("address-comments run timed out");
-        }
-      }
-      const summary =
-        (await readRunSummaryFromEventStore(localSessionId)) ?? "";
-      const validIds = new Set(threads.map((thread) => thread.headId));
-      let replies = parseAddressReplies(summary, validIds);
-      if (replies.length === 0 && summary.length > 0) {
-        // Contract ignored: degrade to one summary reply on the first thread.
-        replies = [
-          { commentId: threads[0].headId, body: summary.slice(0, 4000) },
-        ];
-      }
-      for (const reply of replies) {
-        await addComment({ body: reply.body, parentId: reply.commentId });
-      }
-      refresh();
-      broadcastCommentsChanged(target.orgId, target.sessionId);
-    } finally {
-      setAddressRunActive(false);
-    }
-  }, [target, session, comments, addressRunActive, addComment, refresh]);
+    refresh();
+  }, [target, session, refresh]);
 
   const value = useMemo<SessionCommentsContextValue | null>(() => {
     if (!target) return null;

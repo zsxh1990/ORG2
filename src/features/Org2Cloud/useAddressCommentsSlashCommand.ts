@@ -1,0 +1,96 @@
+/** Slash-menu bridge: an "Address N comments" entry that fires the in-place address round on the active owned cloud session. */
+import { useAtomValue } from "jotai";
+import { useCallback, useMemo } from "react";
+import { useTranslation } from "react-i18next";
+
+import Message from "@src/components/Message";
+import { createLogger } from "@src/hooks/logger";
+import { sessionsAtom } from "@src/store/session/sessionAtom/atoms";
+import type { SlashItem } from "@src/types/extensions";
+import { isTerminalStatus } from "@src/types/session/session";
+
+import { collectAddressableThreads } from "./addressComments";
+import {
+  addressRunActiveAtom,
+  runAddressCommentsRound,
+} from "./addressCommentsRun";
+import {
+  buildSessionCommentsKey,
+  org2CloudSessionCommentsAtom,
+} from "./org2CloudSessionCommentsAtom";
+import { useSessionCommentTarget } from "./sessionCommentTarget";
+
+const log = createLogger("AddressCommentsSlashCommand");
+
+export const ADDRESS_COMMENTS_SLASH_SOURCE = "org2cloud-address-comments";
+
+export interface AddressCommentsSlashCommand {
+  item: SlashItem | null;
+  run: () => void;
+}
+
+export function useAddressCommentsSlashCommand(
+  sessionId: string | null | undefined
+): AddressCommentsSlashCommand {
+  const { t } = useTranslation("navigation");
+  const sessions = useAtomValue(sessionsAtom);
+  const commentEntries = useAtomValue(org2CloudSessionCommentsAtom);
+  const runActiveMap = useAtomValue(addressRunActiveAtom);
+
+  const session = useMemo(
+    () =>
+      sessionId
+        ? (sessions.find((candidate) => candidate.session_id === sessionId) ??
+          null)
+        : null,
+    [sessions, sessionId]
+  );
+  const target = useSessionCommentTarget(session);
+
+  const unresolvedCount = useMemo(() => {
+    if (!target) return 0;
+    const entry =
+      commentEntries[buildSessionCommentsKey(target.orgId, target.sessionId)];
+    return entry ? collectAddressableThreads(entry.comments).length : 0;
+  }, [target, commentEntries]);
+
+  const runActive = Boolean(session && runActiveMap[session.session_id]);
+  const available = Boolean(
+    session &&
+    !session.importedFrom &&
+    target &&
+    unresolvedCount > 0 &&
+    !runActive &&
+    isTerminalStatus(String(session.status))
+  );
+
+  const item = useMemo<SlashItem | null>(
+    () =>
+      available
+        ? {
+            name: t("cloud.comments.addressButton", {
+              count: unresolvedCount,
+            }),
+            description: "",
+            category: "action",
+            source: ADDRESS_COMMENTS_SLASH_SOURCE,
+            acceptsArgs: false,
+          }
+        : null,
+    [available, unresolvedCount, t]
+  );
+
+  const run = useCallback(() => {
+    if (!target || !session) return;
+    void runAddressCommentsRound({
+      orgId: target.orgId,
+      cloudSessionId: target.sessionId,
+      localSessionId: session.session_id,
+    }).catch((error) => {
+      log.warn("address-comments slash run failed:", error);
+      Message.error(t("cloud.comments.actionError"));
+    });
+  }, [target, session, t]);
+
+  return { item, run };
+}

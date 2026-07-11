@@ -38,7 +38,6 @@
  *   the runner RELEASES (never completes — no report) and resolves the
  *   `cancelled` outcome, because only the run scope holds the leaseToken.
  */
-import { eventStoreProxy } from "@src/engines/SessionCore/core/store/EventStoreProxy";
 import { SessionService } from "@src/engines/SessionCore/services/SessionService";
 import { getSessionMetadata } from "@src/engines/SessionCore/storage/sqliteCache";
 import {
@@ -59,9 +58,19 @@ import type {
   CollabSessionVisibility,
   RemoteTeammateSessionMetadata,
 } from "@src/store/collaboration/types";
+import { sessionsAtom } from "@src/store/session/sessionAtom/atoms";
 import { TERMINAL_STATUSES } from "@src/types/session/session";
 import { getInstrumentedStore } from "@src/util/core/state/instrumentedStore";
 
+import type {
+  AddressRoundInput,
+  AddressRoundResult,
+} from "./addressCommentsRun";
+import {
+  isAddressRunActive,
+  readRunSummaryFromEventStore,
+  runAddressCommentsRound,
+} from "./addressCommentsRun";
 import { buildCommentTaskBriefing } from "./commentTaskBriefing";
 import {
   org2CloudAccessSettingsAtom,
@@ -75,6 +84,7 @@ import {
 } from "./org2CloudBackendAdapter";
 import type { CloudSessionFetchClient } from "./org2CloudBackendAdapter";
 import { ensureFreshSession } from "./org2CloudClient";
+import { org2CloudCommentTasksAtom } from "./org2CloudCommentTasksAtom";
 import {
   CLOUD_TASK_HEARTBEAT_MS,
   claimCommentTask,
@@ -288,6 +298,8 @@ export interface CommentTaskRunnerDeps {
    * generated line.
    */
   readRunSummary: (sessionId: string) => Promise<string | undefined>;
+  resolveLocalWritableSessionId?: (sessionId: string) => string | null;
+  runAddressRound?: (input: AddressRoundInput) => Promise<AddressRoundResult>;
   /** Insert the returned `agent_report` reply (Phase-4 atom wiring). */
   onReportComment: (comment: CloudSessionComment) => void;
   /** Optional UI progress listener; a throw here never affects the run. */
@@ -517,6 +529,14 @@ export async function runCommentTask(
   deps: CommentTaskRunnerDeps
 ): Promise<CommentTaskRunOutcome> {
   const { orgId, task, thread } = input;
+  const localWritableSessionId =
+    deps.resolveLocalWritableSessionId?.(task.sessionId) ?? null;
+  if (localWritableSessionId !== null) {
+    return runInPlaceCommentTask(
+      { orgId, task, localSessionId: localWritableSessionId },
+      deps
+    );
+  }
   const emit = (progress: CommentTaskRunProgress): void => {
     try {
       deps.onStateChange?.(progress);
@@ -956,6 +976,274 @@ export async function runCommentTask(
 }
 
 // ---------------------------------------------------------------------------
+// In-place run (owned writable session — no fork)
+// ---------------------------------------------------------------------------
+
+export interface RunInPlaceCommentTaskInput {
+  orgId: string;
+  task: CloudCommentTask;
+  localSessionId: string;
+}
+
+export async function runInPlaceCommentTask(
+  input: RunInPlaceCommentTaskInput,
+  deps: CommentTaskRunnerDeps
+): Promise<CommentTaskRunOutcome> {
+  const { orgId, task, localSessionId } = input;
+  const runRound = deps.runAddressRound;
+  if (!runRound) {
+    throw new Error("in-place comment task run requires runAddressRound");
+  }
+  const emit = (progress: CommentTaskRunProgress): void => {
+    try {
+      deps.onStateChange?.(progress);
+    } catch (listenerError) {
+      log.warn(
+        `comment task ${task.id}: progress listener threw: ${errorMessage(listenerError)}`
+      );
+    }
+  };
+
+  emit({ phase: "claiming" });
+  let leaseToken: string;
+  try {
+    const claimToken = await deps.withFreshToken();
+    const claim = await deps.claimCommentTask(claimToken, orgId, task.id);
+    leaseToken = claim.leaseToken;
+    broadcastCommentsChanged(orgId, task.sessionId);
+  } catch (error) {
+    if (isOrg2TaskErrorCode(error, "ORG2_CONFLICT")) {
+      return { kind: "already_claimed" };
+    }
+    if (isRetentionExpiredError(error)) {
+      return { kind: "retention" };
+    }
+    throw error;
+  }
+
+  const startedAtMs = deps.now();
+
+  const completeAsFailure = async (failure: {
+    errorKind: string;
+    error: unknown;
+    humanIntro: string;
+  }): Promise<CommentTaskRunOutcome> => {
+    const message = errorMessage(failure.error);
+    const reportBody = boundSummary(`${failure.humanIntro}: ${message}`);
+    const completion = await tryComplete(deps, {
+      orgId,
+      taskId: task.id,
+      leaseToken,
+      ok: false,
+      result: {
+        ok: false,
+        summary: reportBody,
+        forkSessionId: localSessionId,
+        durationMs: deps.now() - startedAtMs,
+        errorKind: failure.errorKind,
+      },
+      reportBody,
+    });
+    if (completion.status === "lease_lost") {
+      return { kind: "lease_lost", forkSessionId: localSessionId };
+    }
+    return {
+      kind: "failed",
+      errorKind: failure.errorKind,
+      message,
+      forkSessionId: localSessionId,
+      reported: completion.status === "reported",
+    };
+  };
+
+  emit({ phase: "starting", forkSessionId: localSessionId });
+  try {
+    const startToken = await deps.withFreshToken();
+    await deps.startCommentTask(
+      startToken,
+      orgId,
+      task.id,
+      leaseToken,
+      localSessionId
+    );
+    broadcastCommentsChanged(orgId, task.sessionId);
+  } catch (error) {
+    if (isOrg2TaskErrorCode(error, "ORG2_CONFLICT")) {
+      return { kind: "lease_lost", forkSessionId: localSessionId };
+    }
+    return completeAsFailure({
+      errorKind: "dispatch_failed",
+      error,
+      humanIntro: "In-place agent round failed before the agent turn started",
+    });
+  }
+
+  emit({ phase: "running", forkSessionId: localSessionId });
+  let leaseLost = false;
+  const heartbeatHandle = deps.setInterval(() => {
+    void (async () => {
+      if (leaseLost) return;
+      const eventCount = await deps
+        .countSessionEvents(localSessionId)
+        .catch(() => undefined);
+      try {
+        const heartbeatToken = await deps.withFreshToken();
+        await deps.heartbeatCommentTask(heartbeatToken, {
+          orgId,
+          taskId: task.id,
+          leaseToken,
+          progress: {
+            phase: "running",
+            ...(eventCount !== undefined ? { eventCount } : {}),
+          },
+        });
+        emit({ phase: "running", forkSessionId: localSessionId, eventCount });
+      } catch (error) {
+        if (isOrg2TaskErrorCode(error, "ORG2_CONFLICT")) {
+          leaseLost = true;
+          return;
+        }
+        log.warn(
+          `comment task ${task.id}: in-place heartbeat failed: ${errorMessage(error)}`
+        );
+      }
+    })();
+  }, CLOUD_TASK_HEARTBEAT_MS);
+
+  let round: AddressRoundResult;
+  try {
+    round = await runRound({
+      orgId,
+      cloudSessionId: task.sessionId,
+      localSessionId,
+    });
+  } catch (error) {
+    deps.clearInterval(heartbeatHandle);
+    if (leaseLost) {
+      return { kind: "lease_lost", forkSessionId: localSessionId };
+    }
+    return completeAsFailure({
+      errorKind: "run_failed",
+      error,
+      humanIntro: "In-place agent round failed while executing",
+    });
+  }
+  deps.clearInterval(heartbeatHandle);
+  if (leaseLost) {
+    return { kind: "lease_lost", forkSessionId: localSessionId };
+  }
+  if (round.status === "skipped_active") {
+    await safeRelease(deps, orgId, task.id, leaseToken);
+    return { kind: "cancelled", forkSessionId: localSessionId };
+  }
+
+  emit({ phase: "reporting", forkSessionId: localSessionId });
+  const eventCount = await deps
+    .countSessionEvents(localSessionId)
+    .catch(() => undefined);
+  const trimmedSummary = round.status === "ran" ? round.summary.trim() : "";
+  const summary = boundSummary(
+    trimmedSummary.length > 0
+      ? trimmedSummary
+      : round.status === "ran"
+        ? `Addressed ${round.threadCount} comment thread(s) in place on the owning session; no closing summary was found in the transcript.`
+        : "No unresolved comment threads remained when the agent run started."
+  );
+  const completion = await tryComplete(deps, {
+    orgId,
+    taskId: task.id,
+    leaseToken,
+    ok: true,
+    result: {
+      ok: true,
+      summary,
+      forkSessionId: localSessionId,
+      ...(eventCount !== undefined ? { eventCount } : {}),
+      durationMs: deps.now() - startedAtMs,
+    },
+    reportBody: summary,
+  });
+  if (completion.status === "lease_lost") {
+    return { kind: "lease_lost", forkSessionId: localSessionId };
+  }
+  if (completion.status === "failed") {
+    return {
+      kind: "failed",
+      errorKind: "report_failed",
+      message: completion.message,
+      forkSessionId: localSessionId,
+      reported: false,
+    };
+  }
+  if (completion.reportComment !== undefined) {
+    try {
+      deps.onReportComment(completion.reportComment);
+    } catch (insertError) {
+      log.warn(
+        `comment task ${task.id}: local report insert failed: ${errorMessage(insertError)}`
+      );
+    }
+  }
+  broadcastCommentsChanged(orgId, task.sessionId);
+  return {
+    kind: "completed",
+    ok: true,
+    forkSessionId: localSessionId,
+    summary,
+    ...(completion.reportComment !== undefined
+      ? { reportComment: completion.reportComment }
+      : {}),
+    ...(completion.reportSkipped !== undefined
+      ? { reportSkipped: completion.reportSkipped }
+      : {}),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Owner-side auto-claim (@agent → task → in-place round on this machine)
+// ---------------------------------------------------------------------------
+
+const autoRunTaskIds = new Set<string>();
+
+export function kickCommentTaskRunner(): void {
+  let store: ReturnType<typeof getInstrumentedStore>;
+  try {
+    store = getInstrumentedStore();
+  } catch {
+    return;
+  }
+  if (!store.get(org2CloudAuthAtom)) return;
+  const tasksByOrg = store.get(org2CloudCommentTasksAtom);
+  for (const [orgId, taskMap] of Object.entries(tasksByOrg)) {
+    for (const task of Object.values(taskMap)) {
+      if (task.state !== "open") continue;
+      if (autoRunTaskIds.has(task.id)) continue;
+      const deps = buildDefaultCommentTaskRunnerDeps({
+        confirmWorkspace: async () => ({ proceed: false }),
+        onReportComment: () => {},
+      });
+      const localSessionId =
+        deps.resolveLocalWritableSessionId?.(task.sessionId) ?? null;
+      if (localSessionId === null) continue;
+      if (isAddressRunActive(localSessionId)) continue;
+      autoRunTaskIds.add(task.id);
+      void runInPlaceCommentTask({ orgId, task, localSessionId }, deps)
+        .then((outcome) => {
+          log.info(`auto in-place comment task ${task.id}: ${outcome.kind}`);
+        })
+        .catch((error) => {
+          log.warn(
+            `auto in-place comment task ${task.id} failed: ${errorMessage(error)}`
+          );
+        })
+        .finally(() => {
+          autoRunTaskIds.delete(task.id);
+        });
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Default (real) deps
 // ---------------------------------------------------------------------------
 
@@ -966,28 +1254,7 @@ export interface CommentTaskRunnerUiHooks {
   onStateChange?: CommentTaskRunnerDeps["onStateChange"];
 }
 
-/** Last assistant text of the fork's transcript = the closing summary. */
-export async function readRunSummaryFromEventStore(
-  sessionId: string
-): Promise<string | undefined> {
-  const events = await eventStoreProxy.getPersistedEvents(sessionId);
-  for (let index = events.length - 1; index >= 0; index -= 1) {
-    const event = events[index];
-    if (event.source !== "assistant") continue;
-    const actionType = event.actionType ?? "";
-    // Skip model-internal / tool chatter — the report is the closing prose.
-    if (
-      actionType.includes("thinking") ||
-      actionType.includes("reasoning") ||
-      actionType.includes("tool")
-    ) {
-      continue;
-    }
-    const text = (event.displayText || "").trim();
-    if (text.length > 0) return text;
-  }
-  return undefined;
-}
+export { readRunSummaryFromEventStore } from "./addressCommentsRun";
 
 /**
  * Wire the real side effects behind the deps seam. React-free — callable
@@ -1053,6 +1320,14 @@ export function buildDefaultCommentTaskRunnerDeps(
     countSessionEvents: async (sessionId) =>
       (await getSessionMetadata(sessionId))?.eventCount,
     readRunSummary: readRunSummaryFromEventStore,
+    resolveLocalWritableSessionId: (sessionId) => {
+      const store = getInstrumentedStore();
+      const local = store
+        .get(sessionsAtom)
+        .find((session) => session.session_id === sessionId);
+      return local && !local.importedFrom ? sessionId : null;
+    },
+    runAddressRound: runAddressCommentsRound,
     onReportComment: ui.onReportComment,
     onStateChange: ui.onStateChange,
     setInterval: (handler, ms) => globalThis.setInterval(handler, ms),

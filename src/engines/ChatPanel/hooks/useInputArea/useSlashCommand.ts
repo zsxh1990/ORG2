@@ -13,6 +13,10 @@ import type { ComposerInputRef } from "@src/components/ComposerInput";
 import type { AgentExecMode } from "@src/config/sessionCreatorConfig";
 import { buildMcpToolCommand } from "@src/engines/ChatPanel/InputArea/components/SlashCommandPortal/slashItemUtils";
 import { useSessionId } from "@src/engines/SessionCore/hooks/session/useSessionId";
+import {
+  ADDRESS_COMMENTS_SLASH_SOURCE,
+  useAddressCommentsSlashCommand,
+} from "@src/features/Org2Cloud/useAddressCommentsSlashCommand";
 import { useSessionExecModeField } from "@src/hooks/session/useSessionPatch";
 import { creatorDefaultExecModeAtom } from "@src/store/session/creatorDefaultExecModeAtom";
 import { SLASH_ACTIONS, type SlashItem } from "@src/types/extensions";
@@ -93,6 +97,10 @@ export function useSlashCommand(
   const queryRef = useRef("");
 
   const { t } = useTranslation("sessions");
+  const addressComments = useAddressCommentsSlashCommand(
+    isInSession ? sessionId : null
+  );
+  const addressCommentsItem = addressComments.item;
   const builtinSlashItems = useMemo<SlashItem[]>(
     () => [
       {
@@ -102,8 +110,9 @@ export function useSlashCommand(
         source: "builtin",
         acceptsArgs: true,
       },
+      ...(addressCommentsItem ? [addressCommentsItem] : []),
     ],
-    [t]
+    [t, addressCommentsItem]
   );
 
   const {
@@ -139,9 +148,20 @@ export function useSlashCommand(
     queryRef.current = "";
   }, [setShowSlashMenu, setSlashQuery]);
 
+  const addressCommentsRun = addressComments.run;
   const handleSlashSelect = useCallback(
     (item: SlashItem) => {
       if (!composerInputRef.current) return;
+
+      if (item.source === ADDRESS_COMMENTS_SLASH_SOURCE) {
+        addressCommentsRun();
+        composerInputRef.current.setContent("");
+        composerInputRef.current.focus();
+        setShowSlashMenu(false);
+        setSlashQuery("");
+        queryRef.current = "";
+        return;
+      }
 
       if (item.category === "skill") {
         const skillToken = `/${item.skillName ?? item.name}`;
@@ -194,7 +214,7 @@ export function useSlashCommand(
       setSlashQuery("");
       queryRef.current = "";
     },
-    [composerInputRef, setShowSlashMenu, setSlashQuery]
+    [composerInputRef, setShowSlashMenu, setSlashQuery, addressCommentsRun]
   );
 
   const handleSlashAppendSelect = useCallback(

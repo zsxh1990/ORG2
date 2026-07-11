@@ -6,10 +6,12 @@ import type {
 } from "@src/features/TeamCollaboration/forkSession";
 import type { RemoteTeammateSessionMetadata } from "@src/store/collaboration/types";
 
+import type { AddressRoundResult } from "./addressCommentsRun";
 import {
   buildDefaultCommentTaskRunnerDeps,
   createCommentTaskCancelHandle,
   runCommentTask,
+  runInPlaceCommentTask,
 } from "./commentTaskRunner";
 import type {
   CommentTaskRunnerDeps,
@@ -928,5 +930,141 @@ describe("buildDefaultCommentTaskRunnerDeps", () => {
     expect(
       vi.mocked(eventStoreProxy.getPersistedEvents)
     ).not.toHaveBeenCalled();
+  });
+});
+
+describe("in-place run (locally owned writable session)", () => {
+  function buildInPlaceDeps() {
+    return {
+      ...buildDeps(),
+      resolveLocalWritableSessionId: vi.fn(
+        (sessionId: string): string | null => sessionId
+      ),
+      runAddressRound: vi.fn(
+        async (): Promise<AddressRoundResult> => ({
+          status: "ran",
+          threadCount: 2,
+          replyCount: 2,
+          summary: "Addressed both threads.",
+        })
+      ),
+    };
+  }
+
+  it("runCommentTask delegates in place and never touches the fork machinery", async () => {
+    const deps = buildInPlaceDeps();
+
+    const outcome = await runCommentTask(baseInput(), deps);
+
+    expect(outcome).toMatchObject({
+      kind: "completed",
+      ok: true,
+      forkSessionId: SOURCE_SESSION_ID,
+      summary: "Addressed both threads.",
+    });
+    expect(deps.forkTeammateSession).not.toHaveBeenCalled();
+    expect(deps.listOrgSessions).not.toHaveBeenCalled();
+    expect(deps.sendMessage).not.toHaveBeenCalled();
+    expect(deps.startCommentTask).toHaveBeenCalledWith(
+      "jwt-fresh",
+      ORG_ID,
+      TASK_ID,
+      LEASE_TOKEN,
+      SOURCE_SESSION_ID
+    );
+    expect(deps.runAddressRound).toHaveBeenCalledWith({
+      orgId: ORG_ID,
+      cloudSessionId: SOURCE_SESSION_ID,
+      localSessionId: SOURCE_SESSION_ID,
+    });
+    expect(deps.completeCommentTask).toHaveBeenCalledWith(
+      "jwt-fresh",
+      expect.objectContaining({
+        ok: true,
+        leaseToken: LEASE_TOKEN,
+        reportBody: "Addressed both threads.",
+      })
+    );
+    expect(deps.onReportComment).toHaveBeenCalledWith(REPORT_COMMENT);
+  });
+
+  it("aborts with 'already_claimed' on claim ORG2_CONFLICT before the round", async () => {
+    const deps = buildInPlaceDeps();
+    deps.claimCommentTask.mockRejectedValueOnce(
+      new Org2CloudTaskError("ORG2_CONFLICT: task has a live holder")
+    );
+
+    const outcome = await runInPlaceCommentTask(
+      { orgId: ORG_ID, task: taskFixture(), localSessionId: SOURCE_SESSION_ID },
+      deps
+    );
+
+    expect(outcome).toEqual({ kind: "already_claimed" });
+    expect(deps.runAddressRound).not.toHaveBeenCalled();
+    expect(deps.completeCommentTask).not.toHaveBeenCalled();
+    expect(deps.releaseCommentTask).not.toHaveBeenCalled();
+  });
+
+  it("completes ok:false with errorKind 'run_failed' when the round throws", async () => {
+    const deps = buildInPlaceDeps();
+    deps.runAddressRound.mockRejectedValueOnce(new Error("round exploded"));
+
+    const outcome = await runInPlaceCommentTask(
+      { orgId: ORG_ID, task: taskFixture(), localSessionId: SOURCE_SESSION_ID },
+      deps
+    );
+
+    expect(outcome).toMatchObject({
+      kind: "failed",
+      errorKind: "run_failed",
+      forkSessionId: SOURCE_SESSION_ID,
+      reported: true,
+    });
+    expect(deps.completeCommentTask).toHaveBeenCalledWith(
+      "jwt-fresh",
+      expect.objectContaining({ ok: false, leaseToken: LEASE_TOKEN })
+    );
+    expect(deps.clearInterval).toHaveBeenCalled();
+  });
+
+  it("releases the claim and resolves 'cancelled' when another round already drives the session", async () => {
+    const deps = buildInPlaceDeps();
+    deps.runAddressRound.mockResolvedValueOnce({ status: "skipped_active" });
+
+    const outcome = await runInPlaceCommentTask(
+      { orgId: ORG_ID, task: taskFixture(), localSessionId: SOURCE_SESSION_ID },
+      deps
+    );
+
+    expect(outcome).toEqual({
+      kind: "cancelled",
+      forkSessionId: SOURCE_SESSION_ID,
+    });
+    expect(deps.releaseCommentTask).toHaveBeenCalledWith(
+      "jwt-fresh",
+      ORG_ID,
+      TASK_ID,
+      LEASE_TOKEN
+    );
+    expect(deps.completeCommentTask).not.toHaveBeenCalled();
+  });
+
+  it("stops reporting on start ORG2_CONFLICT (lease lost)", async () => {
+    const deps = buildInPlaceDeps();
+    deps.startCommentTask.mockRejectedValueOnce(
+      new Org2CloudTaskError("ORG2_CONFLICT: lease stolen")
+    );
+
+    const outcome = await runInPlaceCommentTask(
+      { orgId: ORG_ID, task: taskFixture(), localSessionId: SOURCE_SESSION_ID },
+      deps
+    );
+
+    expect(outcome).toEqual({
+      kind: "lease_lost",
+      forkSessionId: SOURCE_SESSION_ID,
+    });
+    expect(deps.runAddressRound).not.toHaveBeenCalled();
+    expect(deps.completeCommentTask).not.toHaveBeenCalled();
   });
 });
