@@ -9,6 +9,11 @@
  */
 import { atom } from "jotai";
 
+import { getSessionForkedFrom } from "@src/features/TeamCollaboration/forkSession";
+import type { Session } from "@src/store/session/sessionAtom/types";
+
+import { parseCloudOrgSelectorValue } from "./org2CloudOrgsAtom";
+
 export interface Org2CloudPresenceEntry {
   userId: string;
   displayName: string;
@@ -37,4 +42,31 @@ export function viewersForSession(
     (entry) =>
       entry.viewingSessionId === bareSessionId && entry.userId !== selfUserId
   );
+}
+
+/**
+ * Map a LOCAL session to the cloud session identity it represents (for
+ * presence "viewing" semantics): replay imports view their source; forks and
+ * org-stamped sessions view themselves. Null ⇒ not an org session.
+ */
+export function resolveCloudSessionRef(
+  session: Session
+): { orgId: string; bareSessionId: string } | null {
+  if (session.importedFrom?.orgId) {
+    return {
+      orgId: session.importedFrom.orgId,
+      bareSessionId: session.importedFrom.sourceSessionId,
+    };
+  }
+  const forkedFrom = getSessionForkedFrom(session);
+  if (forkedFrom?.orgId) {
+    return { orgId: forkedFrom.orgId, bareSessionId: session.session_id };
+  }
+  const stampedOrgId = session.orgId
+    ? parseCloudOrgSelectorValue(session.orgId)
+    : null;
+  if (stampedOrgId) {
+    return { orgId: stampedOrgId, bareSessionId: session.session_id };
+  }
+  return null;
 }

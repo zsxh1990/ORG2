@@ -624,6 +624,12 @@ export async function forkSession(
     // Runnable category (NOT "external_history"): the fork must be
     // dispatchable and eligible for collab push as this member's own session.
     category: DISPATCH_CATEGORY.RUST_AGENT,
+    // Inherit the source's agent/model identity: the fork continues that
+    // conversation, and teammate hover cards read these off the pushed
+    // metadata. A later run with a different model overwrites them.
+    cliAgentType: remoteSession.cliAgentType as Session["cliAgentType"],
+    agentDisplayName: remoteSession.agentDisplayName,
+    model: remoteSession.model,
     pinned: false,
     // Ownership stamp, same rule as importRemoteSession: a member's fork is
     // filed under the source org so the sidebar org selector lists it; a

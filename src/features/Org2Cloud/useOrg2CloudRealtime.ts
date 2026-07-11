@@ -31,7 +31,6 @@
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
-import { getSessionForkedFrom } from "@src/features/TeamCollaboration/forkSession";
 import { createLogger } from "@src/hooks/logger";
 import { sessionsAtom } from "@src/store/session/sessionAtom/atoms";
 import type { Session } from "@src/store/session/sessionAtom/types";
@@ -41,12 +40,12 @@ import { org2CloudAuthAtom } from "./org2CloudAuthAtom";
 import {
   org2CloudOrgsAtom,
   org2CloudRosterVersionAtom,
-  parseCloudOrgSelectorValue,
   useRefetchOrg2CloudOrgs,
 } from "./org2CloudOrgsAtom";
 import {
   type Org2CloudPresenceEntry,
   org2CloudPresenceAtom,
+  resolveCloudSessionRef,
 } from "./org2CloudPresenceAtom";
 import {
   type Org2CloudPresenceHandle,
@@ -259,24 +258,7 @@ export function useOrg2CloudRealtime(): void {
     const session = sessions.find(
       (candidate) => candidate.session_id === activeSessionId
     );
-    if (!session) return null;
-    if (session.importedFrom?.orgId) {
-      return {
-        orgId: session.importedFrom.orgId,
-        bareSessionId: session.importedFrom.sourceSessionId,
-      };
-    }
-    const forkedFrom = getSessionForkedFrom(session);
-    if (forkedFrom?.orgId) {
-      return { orgId: forkedFrom.orgId, bareSessionId: session.session_id };
-    }
-    const stampedOrgId = session.orgId
-      ? parseCloudOrgSelectorValue(session.orgId)
-      : null;
-    if (stampedOrgId) {
-      return { orgId: stampedOrgId, bareSessionId: session.session_id };
-    }
-    return null;
+    return session ? resolveCloudSessionRef(session) : null;
   }, [activeSessionId, sessions]);
   const viewingRef = useRef(viewing);
   useEffect(() => {
