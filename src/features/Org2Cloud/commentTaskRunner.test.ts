@@ -960,7 +960,8 @@ describe("in-place run (locally owned writable session)", () => {
       kind: "completed",
       ok: true,
       forkSessionId: SOURCE_SESSION_ID,
-      summary: "Addressed both threads.",
+      summary:
+        "Addressed 2 comment thread(s) in place; posted 2 replies below.",
     });
     expect(deps.forkTeammateSession).not.toHaveBeenCalled();
     expect(deps.listOrgSessions).not.toHaveBeenCalled();
@@ -982,7 +983,8 @@ describe("in-place run (locally owned writable session)", () => {
       expect.objectContaining({
         ok: true,
         leaseToken: LEASE_TOKEN,
-        reportBody: "Addressed both threads.",
+        reportBody:
+          "Addressed 2 comment thread(s) in place; posted 2 replies below.",
       })
     );
     expect(deps.onReportComment).toHaveBeenCalledWith(REPORT_COMMENT);

@@ -1141,13 +1141,14 @@ export async function runInPlaceCommentTask(
   const eventCount = await deps
     .countSessionEvents(localSessionId)
     .catch(() => undefined);
-  const trimmedSummary = round.status === "ran" ? round.summary.trim() : "";
   const summary = boundSummary(
-    trimmedSummary.length > 0
-      ? trimmedSummary
-      : round.status === "ran"
-        ? `Addressed ${round.threadCount} comment thread(s) in place on the owning session; no closing summary was found in the transcript.`
-        : "No unresolved comment threads remained when the agent run started."
+    round.status === "ran"
+      ? round.replyCount > 0
+        ? `Addressed ${round.threadCount} comment thread(s) in place; posted ${round.replyCount} repl${round.replyCount === 1 ? "y" : "ies"} below.`
+        : round.summary.trim().length > 0
+          ? round.summary.trim()
+          : `Addressed ${round.threadCount} comment thread(s) in place on the owning session; no closing summary was found in the transcript.`
+      : "No unresolved comment threads remained when the agent run started."
   );
   const completion = await tryComplete(deps, {
     orgId,
