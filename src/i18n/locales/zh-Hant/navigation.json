@@ -567,7 +567,8 @@
       "forkedFrom": "接力自 @{{name}}",
       "notPublished": "擁有者尚未發佈此工作階段",
       "metadataOnly": "擁有者僅共享此會話的中繼資料，暫不可重播",
-      "showHidden": "顯示已隱藏的會話（{{count}}）"
+      "showHidden": "顯示已隱藏的會話（{{count}}）",
+      "viewerTooltip": "{{name}} 正在看這個會話"
     },
     "sync": {
       "quotaExceededToast": "ORG2 雲端同步已暫停：此組織的方案配額已用盡",

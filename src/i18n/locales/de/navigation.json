@@ -478,7 +478,8 @@
       "forkedFrom": "geforkt von @{{name}}",
       "notPublished": "Der Besitzer hat diese Session noch nicht veröffentlicht",
       "metadataOnly": "Der Besitzer teilt nur die Metadaten dieser Sitzung — Replay ist nicht verfügbar",
-      "showHidden": "Ausgeblendete Sitzungen anzeigen ({{count}})"
+      "showHidden": "Ausgeblendete Sitzungen anzeigen ({{count}})",
+      "viewerTooltip": "{{name}} sieht sich diese Sitzung an"
     },
     "sync": {
       "quotaExceededToast": "ORG2 Cloud-Sync pausiert: das Plan-Kontingent dieser Organisation ist erschöpft",

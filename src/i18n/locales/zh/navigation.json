@@ -573,7 +573,8 @@
       "forkedFrom": "接力自 @{{name}}",
       "notPublished": "所有者尚未发布此会话",
       "metadataOnly": "所有者仅共享此会话的元数据，暂不可回放",
-      "showHidden": "显示已隐藏的会话（{{count}}）"
+      "showHidden": "显示已隐藏的会话（{{count}}）",
+      "viewerTooltip": "{{name}} 正在看这个会话"
     },
     "sync": {
       "quotaExceededToast": "ORG2 云同步已暂停：该组织的套餐配额已用尽",

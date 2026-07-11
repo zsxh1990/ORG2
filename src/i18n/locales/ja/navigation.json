@@ -476,7 +476,8 @@
       "forkedFrom": "@{{name}} からフォーク",
       "notPublished": "オーナーはまだこのセッションを公開していません",
       "metadataOnly": "オーナーはこのセッションのメタデータのみ共有しています — リプレイは利用できません",
-      "showHidden": "非表示のセッションを表示（{{count}}）"
+      "showHidden": "非表示のセッションを表示（{{count}}）",
+      "viewerTooltip": "{{name}} がこのセッションを見ています"
     },
     "sync": {
       "quotaExceededToast": "ORG2 クラウド同期を一時停止しました：この組織のプランのクォータを超過しています",

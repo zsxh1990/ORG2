@@ -61,9 +61,38 @@ export interface Org2CloudSubscribeOptions {
  * `dispose()` tears down every channel and the socket; create a fresh
  * connection on sign-in / endpoint switch.
  */
+export interface Org2CloudPresenceOptions {
+  /** Channel scope, e.g. `org:<orgId>` — becomes `presence:<scope>`. */
+  readonly scope: string;
+  /** Stable presence key for this client (the signed-in userId). */
+  readonly key: string;
+  /** Initial tracked payload (displayName, viewingSessionId, …). */
+  readonly payload: Record<string, unknown>;
+  /**
+   * Fired with the FULL channel presence state on every roster change
+   * (sync/join/leave collapse into one snapshot callback).
+   */
+  readonly onSync: (
+    state: Record<string, Array<Record<string, unknown>>>
+  ) => void;
+}
+
+export interface Org2CloudPresenceHandle {
+  /** Re-track with a new payload (e.g. viewing-session change). */
+  update(payload: Record<string, unknown>): void;
+  /** Untrack + leave the channel. */
+  leave(): void;
+}
+
 export interface Org2CloudRealtimeConnection {
   /** Open a channel subscribed to one table's changes. */
   subscribe(options: Org2CloudSubscribeOptions): () => void;
+  /**
+   * Join a Presence channel (ephemeral who-is-here state; never touches
+   * Postgres). Payload updates are event-driven — no client-side timers,
+   * heartbeats ride the existing socket.
+   */
+  joinPresence(options: Org2CloudPresenceOptions): Org2CloudPresenceHandle;
   /** Push a refreshed access token to the live socket (RLS re-auth). */
   setAuth(accessToken: string): void;
   /** Tear down all channels and the socket. */
@@ -135,6 +164,52 @@ export function createOrg2CloudRealtimeConnection(
     };
   };
 
+  const joinPresence = (
+    options: Org2CloudPresenceOptions
+  ): Org2CloudPresenceHandle => {
+    if (disposed) return { update: () => undefined, leave: () => undefined };
+    const { scope, key, payload, onSync } = options;
+    const channel = client.channel(`presence:${scope}`, {
+      config: { presence: { key } },
+    });
+    let latestPayload = payload;
+    let tracked = false;
+    const emit = () => {
+      try {
+        onSync(
+          channel.presenceState() as Record<
+            string,
+            Array<Record<string, unknown>>
+          >
+        );
+      } catch (error) {
+        log.warn(`presence onSync handler threw for ${scope}:`, error);
+      }
+    };
+    channel.on("presence", { event: "sync" }, emit);
+    channel.subscribe((status) => {
+      if (status === "SUBSCRIBED") {
+        tracked = true;
+        void channel.track(latestPayload);
+      } else if (status !== "CLOSED") {
+        log.warn(`presence channel ${scope} status: ${status}`);
+      }
+    });
+    channels.add(channel);
+    return {
+      update: (nextPayload) => {
+        latestPayload = nextPayload;
+        if (tracked) void channel.track(nextPayload);
+      },
+      leave: () => {
+        channels.delete(channel);
+        void channel.untrack().finally(() => {
+          void client.removeChannel(channel);
+        });
+      },
+    };
+  };
+
   const setAuth = (token: string): void => {
     if (disposed) return;
     client.realtime.setAuth(token);
@@ -149,5 +224,5 @@ export function createOrg2CloudRealtimeConnection(
     void client.realtime.disconnect();
   };
 
-  return { subscribe, setAuth, dispose };
+  return { subscribe, joinPresence, setAuth, dispose };
 }

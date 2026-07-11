@@ -29,17 +29,27 @@
  * missed while disconnected.
  */
 import { useAtomValue, useSetAtom } from "jotai";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 
+import { getSessionForkedFrom } from "@src/features/TeamCollaboration/forkSession";
 import { createLogger } from "@src/hooks/logger";
+import { sessionsAtom } from "@src/store/session/sessionAtom/atoms";
+import type { Session } from "@src/store/session/sessionAtom/types";
+import { workstationActiveSessionIdAtom } from "@src/store/session/viewAtom";
 
 import { org2CloudAuthAtom } from "./org2CloudAuthAtom";
 import {
   org2CloudOrgsAtom,
   org2CloudRosterVersionAtom,
+  parseCloudOrgSelectorValue,
   useRefetchOrg2CloudOrgs,
 } from "./org2CloudOrgsAtom";
 import {
+  type Org2CloudPresenceEntry,
+  org2CloudPresenceAtom,
+} from "./org2CloudPresenceAtom";
+import {
+  type Org2CloudPresenceHandle,
   type Org2CloudRealtimeConnection,
   createOrg2CloudRealtimeConnection,
 } from "./org2CloudRealtimeClient";
@@ -231,4 +241,115 @@ export function useOrg2CloudRealtime(): void {
     bumpRosterVersion,
     bumpRemoteSessionsVersion,
   ]);
+
+  // --- Slice C: org-level presence (Tier 1 — who is viewing what). One
+  // Presence channel per org; the tracked payload updates only on
+  // viewing-session / visibility change (event-driven, no timers — the
+  // heartbeat rides the existing socket).
+  const setPresence = useSetAtom(org2CloudPresenceAtom);
+  const activeSessionId = useAtomValue(workstationActiveSessionIdAtom) ?? "";
+  const sessions = useAtomValue(sessionsAtom) as Session[];
+  const displayName = auth?.profile?.displayName ?? "";
+
+  // What cloud session (org + bare id) the active LOCAL session maps to:
+  // replay imports view their source; own org-stamped sessions and forks
+  // view themselves. Null ⇒ not looking at any org session.
+  const viewing = useMemo(() => {
+    if (!activeSessionId) return null;
+    const session = sessions.find(
+      (candidate) => candidate.session_id === activeSessionId
+    );
+    if (!session) return null;
+    if (session.importedFrom?.orgId) {
+      return {
+        orgId: session.importedFrom.orgId,
+        bareSessionId: session.importedFrom.sourceSessionId,
+      };
+    }
+    const forkedFrom = getSessionForkedFrom(session);
+    if (forkedFrom?.orgId) {
+      return { orgId: forkedFrom.orgId, bareSessionId: session.session_id };
+    }
+    const stampedOrgId = session.orgId
+      ? parseCloudOrgSelectorValue(session.orgId)
+      : null;
+    if (stampedOrgId) {
+      return { orgId: stampedOrgId, bareSessionId: session.session_id };
+    }
+    return null;
+  }, [activeSessionId, sessions]);
+  const viewingRef = useRef(viewing);
+  useEffect(() => {
+    viewingRef.current = viewing;
+  }, [viewing]);
+
+  const presenceHandlesRef = useRef(new Map<string, Org2CloudPresenceHandle>());
+  const buildPayload = useCallback((orgId: string): Record<string, unknown> => {
+    const current = viewingRef.current;
+    const hidden =
+      typeof document !== "undefined" && document.visibilityState === "hidden";
+    return {
+      displayName: authRef.current?.profile?.displayName ?? "",
+      viewingSessionId:
+        !hidden && current?.orgId === orgId ? current.bareSessionId : null,
+    };
+  }, []);
+
+  useEffect(() => {
+    const connection = connectionRef.current;
+    if (!connection || !userId) return undefined;
+    const handles = presenceHandlesRef.current;
+    for (const org of cloudOrgs) {
+      const orgId = org.orgId;
+      const handle = connection.joinPresence({
+        scope: `org:${orgId}`,
+        key: userId,
+        payload: buildPayload(orgId),
+        onSync: (state) => {
+          const byUser: Record<string, Org2CloudPresenceEntry> = {};
+          for (const [presenceKey, metas] of Object.entries(state)) {
+            const meta = metas[0] ?? {};
+            byUser[presenceKey] = {
+              userId: presenceKey,
+              displayName: String(meta.displayName ?? ""),
+              viewingSessionId:
+                typeof meta.viewingSessionId === "string"
+                  ? meta.viewingSessionId
+                  : null,
+            };
+          }
+          setPresence((current) => ({ ...current, [orgId]: byUser }));
+        },
+      });
+      handles.set(orgId, handle);
+    }
+    return () => {
+      for (const [orgId, handle] of handles) {
+        handle.leave();
+        setPresence((current) => {
+          const next = { ...current };
+          delete next[orgId];
+          return next;
+        });
+      }
+      handles.clear();
+    };
+    // Same lifetime contract as Slice B (connection identity via Slice A).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orgIdsKey, userId, endpointUrl, buildPayload, setPresence]);
+
+  // Re-track on viewing-session and window-visibility changes only.
+  useEffect(() => {
+    for (const [orgId, handle] of presenceHandlesRef.current) {
+      handle.update(buildPayload(orgId));
+    }
+    if (typeof document === "undefined") return undefined;
+    const onVisibility = () => {
+      for (const [orgId, handle] of presenceHandlesRef.current) {
+        handle.update(buildPayload(orgId));
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [viewing, displayName, buildPayload]);
 }

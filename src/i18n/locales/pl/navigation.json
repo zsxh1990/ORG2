@@ -476,7 +476,8 @@
       "forkedFrom": "fork od @{{name}}",
       "notPublished": "Właściciel nie opublikował jeszcze tej sesji",
       "metadataOnly": "Właściciel udostępnia tylko metadane tej sesji — odtwarzanie jest niedostępne",
-      "showHidden": "Pokaż ukryte sesje ({{count}})"
+      "showHidden": "Pokaż ukryte sesje ({{count}})",
+      "viewerTooltip": "{{name}} przegląda tę sesję"
     },
     "sync": {
       "quotaExceededToast": "ORG2 Cloud sync paused: this org's plan quota is exceeded",

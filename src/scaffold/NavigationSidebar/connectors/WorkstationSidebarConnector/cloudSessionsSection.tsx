@@ -50,11 +50,16 @@ import {
   collectThreadedLocalSessionIds,
   isCloudThreadRowDisabled,
 } from "@src/features/Org2Cloud/cloudSessionThreads";
+import { org2CloudAuthAtom } from "@src/features/Org2Cloud/org2CloudAuthAtom";
 import { cloudSessionIdFromRowId } from "@src/features/Org2Cloud/org2CloudBackendAdapter";
 import {
   org2CloudCommentTasksAtom,
   tasksForSession,
 } from "@src/features/Org2Cloud/org2CloudCommentTasksAtom";
+import {
+  org2CloudPresenceAtom,
+  viewersForSession,
+} from "@src/features/Org2Cloud/org2CloudPresenceAtom";
 import { useCloudOrgRemoteSessions } from "@src/features/Org2Cloud/org2CloudRemoteSessionsAtom";
 import { useCloudSessionActions } from "@src/features/Org2Cloud/useCloudSessionActions";
 import { useOpenCloudBilling } from "@src/features/Org2Cloud/useOpenCloudBilling";
@@ -156,6 +161,8 @@ export function useCloudSessionsSection({
   // section renders whatever the atoms already hold; the 60s sync pass is
   // the only thing that refreshes it. No fetches, no timers.
   const commentTaskMap = useAtomValue(org2CloudCommentTasksAtom);
+  const presenceMap = useAtomValue(org2CloudPresenceAtom);
+  const selfUserId = useAtomValue(org2CloudAuthAtom)?.userId ?? null;
   const [memberMenu, setMemberMenu] = useState<MemberFilterMenuState | null>(
     null
   );
@@ -433,9 +440,39 @@ export function useCloudSessionsSection({
             <Bot size={11} strokeWidth={2} />
           </span>
         ) : undefined;
+      // Live viewers (Tier-1 presence): tiny initials dots for OTHER org
+      // members currently viewing this session. Ephemeral socket state —
+      // renders whatever the presence atom holds, no fetches.
+      const viewers = viewersForSession(
+        presenceMap,
+        row.orgId,
+        bareSessionId,
+        selfUserId
+      );
+      const viewerChips =
+        viewers.length > 0 ? (
+          <span className="inline-flex items-center -space-x-1">
+            {viewers.slice(0, 3).map((viewer) => (
+              <span
+                key={viewer.userId}
+                data-testid="session-viewer-chip"
+                aria-label={t("cloud.sidebar.viewerTooltip", {
+                  name: viewer.displayName,
+                })}
+                title={t("cloud.sidebar.viewerTooltip", {
+                  name: viewer.displayName,
+                })}
+                className="inline-flex h-[14px] w-[14px] items-center justify-center rounded-full bg-success-6 text-[8px] font-semibold leading-none text-white ring-1 ring-bg-1"
+              >
+                {(viewer.displayName || "?").slice(0, 1).toUpperCase()}
+              </span>
+            ))}
+          </span>
+        ) : undefined;
       const trailingElement =
-        commentsBadge || openTasksChip || activeTasksChip ? (
+        viewerChips || commentsBadge || openTasksChip || activeTasksChip ? (
           <span className="inline-flex items-center gap-1">
+            {viewerChips}
             {commentsBadge}
             {openTasksChip}
             {activeTasksChip}
@@ -496,7 +533,15 @@ export function useCloudSessionsSection({
       }
       return item;
     },
-    [commentTaskMap, hideRemoteSession, runFork, t, tCommon]
+    [
+      commentTaskMap,
+      hideRemoteSession,
+      presenceMap,
+      runFork,
+      selfUserId,
+      t,
+      tCommon,
+    ]
   );
 
   const cloudMenuItems = useMemo<NavigationMenuItem[]>(() => {

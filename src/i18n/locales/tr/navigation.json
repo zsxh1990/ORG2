@@ -476,7 +476,8 @@
       "forkedFrom": "@{{name}} oturumundan çatallandı",
       "notPublished": "Sahibi bu oturumu henüz yayınlamadı",
       "metadataOnly": "Sahip yalnızca bu oturumun meta verilerini paylaşıyor — yeniden oynatma kullanılamıyor",
-      "showHidden": "Gizlenen oturumları göster ({{count}})"
+      "showHidden": "Gizlenen oturumları göster ({{count}})",
+      "viewerTooltip": "{{name}} bu oturumu görüntülüyor"
     },
     "sync": {
       "quotaExceededToast": "ORG2 Cloud sync paused: this org's plan quota is exceeded",
