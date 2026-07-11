@@ -579,8 +579,35 @@ const CommentThreadList: React.FC<CommentThreadListProps> = ({
     />
   ) : null;
 
+  const addressAll = context?.addressAllComments ?? null;
+  const addressRunActive = Boolean(context?.addressRunActive);
+  const handleAddressAll = useCallback(() => {
+    if (!addressAll) return;
+    void addressAll().catch(() => {
+      Message.error(t("cloud.comments.actionError"));
+    });
+  }, [addressAll, t]);
+
   return (
     <div className="flex flex-col gap-2">
+      {/* Batch follow-up: one in-place agent round addressing every
+          unresolved thread, replying per-comment (design 2026-07-11). */}
+      {(addressAll !== null || addressRunActive) && (
+        <button
+          type="button"
+          data-testid="address-comments-button"
+          disabled={addressRunActive}
+          onClick={handleAddressAll}
+          className="inline-flex w-fit items-center gap-1.5 rounded-md border border-solid border-border-2 bg-fill-1 px-2 py-1 text-[12px] font-medium text-text-1 transition-colors hover:bg-fill-2 disabled:cursor-default disabled:opacity-60"
+        >
+          <Bot size={12} strokeWidth={2} />
+          {addressRunActive
+            ? t("cloud.comments.addressRunning")
+            : t("cloud.comments.addressButton", {
+                count: context?.unresolvedThreadCount ?? 0,
+              })}
+        </button>
+      )}
       {threads.length === 0 && emptyLabel && (
         <div className="text-[12px] text-text-3">{emptyLabel}</div>
       )}

@@ -732,7 +732,10 @@
       "replayRequired": "Komentarze do tur wymagają pełnego dostępu do odtwarzania",
       "addError": "Nie udało się opublikować — szkic został zachowany",
       "actionError": "Akcja nie powiodła się — spróbuj ponownie",
-      "unresolvedBadge": "Nierozwiązane komentarze: {{count}}"
+      "unresolvedBadge": "Nierozwiązane komentarze: {{count}}",
+      "addressButton_one": "Obsłuż {{count}} komentarz",
+      "addressButton_other": "Obsłuż {{count}} komentarzy",
+      "addressRunning": "Obsługiwanie komentarzy…"
     },
     "sharingFloor": {
       "label": "Minimalny poziom udostępniania",

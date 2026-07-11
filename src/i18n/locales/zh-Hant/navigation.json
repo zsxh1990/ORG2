@@ -824,7 +824,10 @@
       "replayRequired": "回合評論需要完整重播權限",
       "addError": "發送失敗——草稿已保留",
       "actionError": "操作失敗，請重試",
-      "unresolvedBadge": "{{count}} 則未解決評論"
+      "unresolvedBadge": "{{count}} 則未解決評論",
+      "addressButton_one": "處理 {{count}} 條評論",
+      "addressButton_other": "處理 {{count}} 條評論",
+      "addressRunning": "正在處理評論…"
     },
     "billing": {
       "sessionExpired": "工作階段已過期 —— 正在重新登入…",

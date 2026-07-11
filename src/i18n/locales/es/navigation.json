@@ -734,7 +734,10 @@
       "replayRequired": "Los comentarios de turno requieren acceso completo al replay",
       "addError": "No se pudo publicar — se conservó tu borrador",
       "actionError": "La acción falló — inténtalo de nuevo",
-      "unresolvedBadge": "{{count}} comentarios sin resolver"
+      "unresolvedBadge": "{{count}} comentarios sin resolver",
+      "addressButton_one": "Atender {{count}} comentario",
+      "addressButton_other": "Atender {{count}} comentarios",
+      "addressRunning": "Atendiendo comentarios…"
     },
     "sharingFloor": {
       "label": "Nivel mínimo de uso compartido",

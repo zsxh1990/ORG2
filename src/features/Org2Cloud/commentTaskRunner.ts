@@ -969,7 +969,7 @@ export interface CommentTaskRunnerUiHooks {
 }
 
 /** Last assistant text of the fork's transcript = the closing summary. */
-async function readRunSummaryFromEventStore(
+export async function readRunSummaryFromEventStore(
   sessionId: string
 ): Promise<string | undefined> {
   const events = await eventStoreProxy.getPersistedEvents(sessionId);

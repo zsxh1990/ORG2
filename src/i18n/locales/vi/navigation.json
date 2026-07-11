@@ -732,7 +732,10 @@
       "replayRequired": "Bình luận theo lượt cần quyền phát lại đầy đủ",
       "addError": "Không thể đăng — bản nháp đã được giữ lại",
       "actionError": "Thao tác thất bại — vui lòng thử lại",
-      "unresolvedBadge": "{{count}} bình luận chưa giải quyết"
+      "unresolvedBadge": "{{count}} bình luận chưa giải quyết",
+      "addressButton_one": "Xử lý {{count}} bình luận",
+      "addressButton_other": "Xử lý {{count}} bình luận",
+      "addressRunning": "Đang xử lý bình luận…"
     },
     "sharingFloor": {
       "label": "Mức chia sẻ tối thiểu",

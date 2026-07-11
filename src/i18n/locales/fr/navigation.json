@@ -734,7 +734,10 @@
       "replayRequired": "Les commentaires de tour nécessitent l'accès au replay complet",
       "addError": "Échec de l'envoi — votre brouillon a été conservé",
       "actionError": "L'action a échoué — veuillez réessayer",
-      "unresolvedBadge": "{{count}} commentaires non résolus"
+      "unresolvedBadge": "{{count}} commentaires non résolus",
+      "addressButton_one": "Traiter {{count}} commentaire",
+      "addressButton_other": "Traiter {{count}} commentaires",
+      "addressRunning": "Traitement des commentaires…"
     },
     "sharingFloor": {
       "label": "Niveau de partage minimal",

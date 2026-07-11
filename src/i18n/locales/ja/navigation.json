@@ -732,7 +732,10 @@
       "replayRequired": "ターンへのコメントには完全リプレイ権限が必要です",
       "addError": "投稿できませんでした — 下書きは保持されています",
       "actionError": "操作に失敗しました。もう一度お試しください",
-      "unresolvedBadge": "未解決のコメント {{count}} 件"
+      "unresolvedBadge": "未解決のコメント {{count}} 件",
+      "addressButton_one": "{{count}} 件のコメントに対応",
+      "addressButton_other": "{{count}} 件のコメントに対応",
+      "addressRunning": "コメント対応中…"
     },
     "sharingFloor": {
       "label": "最小共有レベル",

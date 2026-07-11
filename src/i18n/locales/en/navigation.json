@@ -770,7 +770,10 @@
       "addError": "Couldn't post — your draft was kept",
       "actionError": "Action failed — please try again",
       "unresolvedBadge_one": "{{count}} unresolved comment",
-      "unresolvedBadge": "{{count}} unresolved comments"
+      "unresolvedBadge": "{{count}} unresolved comments",
+      "addressButton_one": "Address {{count}} comment",
+      "addressButton_other": "Address {{count}} comments",
+      "addressRunning": "Addressing comments…"
     },
     "billing": {
       "sessionExpired": "Session expired — signing you in again…",

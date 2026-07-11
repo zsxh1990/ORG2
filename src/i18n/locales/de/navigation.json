@@ -737,7 +737,10 @@
       "addError": "Senden fehlgeschlagen — Entwurf wurde behalten",
       "actionError": "Aktion fehlgeschlagen — bitte erneut versuchen",
       "unresolvedBadge_one": "{{count}} ungelöster Kommentar",
-      "unresolvedBadge": "{{count}} ungelöste Kommentare"
+      "unresolvedBadge": "{{count}} ungelöste Kommentare",
+      "addressButton_one": "{{count}} Kommentar bearbeiten",
+      "addressButton_other": "{{count}} Kommentare bearbeiten",
+      "addressRunning": "Kommentare werden bearbeitet…"
     },
     "sharingFloor": {
       "label": "Minimale Freigabestufe",

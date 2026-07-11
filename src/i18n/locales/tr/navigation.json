@@ -732,7 +732,10 @@
       "replayRequired": "Tur yorumları tam tekrar erişimi gerektirir",
       "addError": "Gönderilemedi — taslağınız korundu",
       "actionError": "İşlem başarısız — lütfen tekrar deneyin",
-      "unresolvedBadge": "{{count}} çözülmemiş yorum"
+      "unresolvedBadge": "{{count}} çözülmemiş yorum",
+      "addressButton_one": "{{count}} yorumu ele al",
+      "addressButton_other": "{{count}} yorumu ele al",
+      "addressRunning": "Yorumlar ele alınıyor…"
     },
     "sharingFloor": {
       "label": "En düşük paylaşım düzeyi",

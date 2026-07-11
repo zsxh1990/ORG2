@@ -734,7 +734,10 @@
       "replayRequired": "Comentários de turno exigem acesso completo ao replay",
       "addError": "Não foi possível publicar — seu rascunho foi mantido",
       "actionError": "A ação falhou — tente novamente",
-      "unresolvedBadge": "{{count}} comentários não resolvidos"
+      "unresolvedBadge": "{{count}} comentários não resolvidos",
+      "addressButton_one": "Atender {{count}} comentário",
+      "addressButton_other": "Atender {{count}} comentários",
+      "addressRunning": "Atendendo comentários…"
     },
     "sharingFloor": {
       "label": "Nível mínimo de compartilhamento",

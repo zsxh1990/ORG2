@@ -44,7 +44,13 @@ import { createLogger } from "@src/hooks/logger";
 import { COLLAB_SESSION_ACCESS_MODE } from "@src/store/collaboration/types";
 import type { RemoteTeammateSessionMetadata } from "@src/store/collaboration/types";
 import type { Session } from "@src/store/session/sessionAtom/types";
+import { TERMINAL_STATUSES } from "@src/types/session/session";
 
+import {
+  buildAddressCommentsBriefing,
+  collectAddressableThreads,
+  parseAddressReplies,
+} from "../addressComments";
 import {
   agentTaskRunnerSettingsAtom,
   resolveAgentRunnerSettings,
@@ -60,6 +66,7 @@ import type {
   CommentTaskRunnerDeps,
   CommentTaskWorkspaceChoice,
 } from "../commentTaskRunner";
+import { readRunSummaryFromEventStore } from "../commentTaskRunner";
 import { org2CloudAccessSettingsAtom } from "../org2CloudAccessSettings";
 import { org2CloudAuthAtom } from "../org2CloudAuthAtom";
 import {
@@ -142,6 +149,15 @@ export interface SessionCommentsContextValue {
   viewerIsAdmin: boolean;
   refresh: () => void;
   addComment: (input: AddCommentInput) => Promise<CloudSessionComment>;
+  /**
+   * Batch follow-up (design 2026-07-11): address every unresolved thread
+   * IN PLACE as one agent round on the open writable session, then post
+   * one parsed reply per thread. Null ⇒ not available here (read-only
+   * replay or nothing unresolved).
+   */
+  addressAllComments: (() => Promise<void>) | null;
+  addressRunActive: boolean;
+  unresolvedThreadCount: number;
   editComment: (commentId: string, body: string) => Promise<void>;
   deleteComment: (commentId: string) => Promise<void>;
   resolveComment: (commentId: string, resolved: boolean) => Promise<void>;
@@ -535,6 +551,79 @@ export const SessionCommentsProvider: React.FC<
     [target, withFreshToken, refresh]
   );
 
+  // --- Address comments (batch in-place follow-up) -----------------------
+  const [addressRunActive, setAddressRunActive] = useState(false);
+  const addressableThreads = useMemo(
+    () => collectAddressableThreads(comments),
+    [comments]
+  );
+  const unresolvedThreadCount = addressableThreads.length;
+  // In-place runs need a WRITABLE local session: imported replays are
+  // read-only (the future "Fork & address" variant covers those).
+  const canAddressInPlace = Boolean(
+    session && !session.importedFrom && target && unresolvedThreadCount > 0
+  );
+  const eventsRef = useRef(events);
+  useEffect(() => {
+    eventsRef.current = events;
+  }, [events]);
+
+  const addressAllCommentsImpl = useCallback(async (): Promise<void> => {
+    if (!target || !session || addressRunActive) return;
+    const localSessionId = session.session_id;
+    const threads = collectAddressableThreads(comments).map((thread) => {
+      // Round context: the anchored user message's text, when present.
+      const head = comments.find((candidate) => candidate.id === thread.headId);
+      const anchorEvent = head?.eventId
+        ? eventsRef.current?.find((event) => event.id === head.eventId)
+        : undefined;
+      const anchorText = (anchorEvent as { displayText?: string } | undefined)
+        ?.displayText;
+      return anchorText ? { ...thread, anchorExcerpt: anchorText } : thread;
+    });
+    if (threads.length === 0) return;
+    setAddressRunActive(true);
+    try {
+      const briefing = buildAddressCommentsBriefing(threads);
+      await SessionService.sendMessage({
+        sessionId: localSessionId,
+        content: briefing.content,
+        displayText: briefing.displayText,
+      });
+      // Wait for the round to end (same terminal semantics as the task
+      // runner; bounded so an abandoned run can't spin forever).
+      const deadline = Date.now() + 15 * 60_000;
+      for (;;) {
+        await new Promise((resolve) => setTimeout(resolve, 4000));
+        const { status } = await SessionService.getStatus({
+          sessionId: localSessionId,
+        });
+        if (TERMINAL_STATUSES.has(String(status))) break;
+        if (Date.now() > deadline) {
+          throw new Error("address-comments run timed out");
+        }
+      }
+      const summary =
+        (await readRunSummaryFromEventStore(localSessionId)) ?? "";
+      const validIds = new Set(threads.map((thread) => thread.headId));
+      let replies = parseAddressReplies(summary, validIds);
+      if (replies.length === 0 && summary.length > 0) {
+        // Contract ignored: degrade to one summary reply on the first
+        // thread rather than dropping the work on the floor.
+        replies = [
+          { commentId: threads[0].headId, body: summary.slice(0, 4000) },
+        ];
+      }
+      for (const reply of replies) {
+        await addComment({ body: reply.body, parentId: reply.commentId });
+      }
+      refresh();
+      broadcastCommentsChanged(target.orgId, target.sessionId);
+    } finally {
+      setAddressRunActive(false);
+    }
+  }, [target, session, comments, addressRunActive, addComment, refresh]);
+
   const value = useMemo<SessionCommentsContextValue | null>(() => {
     if (!target) return null;
     return {
@@ -562,6 +651,9 @@ export const SessionCommentsProvider: React.FC<
       resetTaskAttempts,
       runTask,
       cancelTask,
+      addressAllComments: canAddressInPlace ? addressAllCommentsImpl : null,
+      addressRunActive,
+      unresolvedThreadCount,
     };
   }, [
     target,
@@ -583,6 +675,10 @@ export const SessionCommentsProvider: React.FC<
     resetTaskAttempts,
     runTask,
     cancelTask,
+    canAddressInPlace,
+    addressAllCommentsImpl,
+    addressRunActive,
+    unresolvedThreadCount,
   ]);
 
   return (
