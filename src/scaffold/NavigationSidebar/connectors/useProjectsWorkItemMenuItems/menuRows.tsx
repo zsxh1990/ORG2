@@ -1,12 +1,5 @@
 import type { TFunction } from "i18next";
-import {
-  Box,
-  Cloud,
-  Loader2,
-  MoreHorizontal,
-  Network,
-  SquarePen,
-} from "lucide-react";
+import { Box, Loader2, MoreHorizontal, Network, SquarePen } from "lucide-react";
 import React from "react";
 
 import IntegrationIcon from "@src/components/IntegrationIcon";
@@ -18,7 +11,6 @@ import {
   PROJECTS_WORK_ITEM_CREATE_PREFIX,
 } from "./constants";
 import {
-  getCloudOrgMenuItemId,
   getLinearOrgMenuItemId,
   getLinearWorkItemMenuItemId,
   getLocalOrgMenuItemId,
@@ -45,18 +37,6 @@ function localOrgMenuRow(id: string, label: string): NavigationMenuItem {
 
 export function localOrgRow(orgId: string, label: string): NavigationMenuItem {
   return localOrgMenuRow(getLocalOrgMenuItemId(orgId), label);
-}
-
-export function cloudOrgRow(orgId: string, label: string): NavigationMenuItem {
-  const id = getCloudOrgMenuItemId(orgId);
-  return {
-    id,
-    key: id,
-    label,
-    icon: Cloud,
-    iconName: "cloud",
-    visualTone: "secondary",
-  };
 }
 
 export function linearOrgRow(orgId: string, label: string): NavigationMenuItem {

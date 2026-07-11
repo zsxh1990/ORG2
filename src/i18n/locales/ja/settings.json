@@ -39,7 +39,8 @@
     "storage": "ストレージ",
     "projectUsage": "Projectと使用量",
     "agentMemory": "Agent メモリ",
-    "agentOrg": "Agent チーム"
+    "agentOrg": "Agent チーム",
+    "collaboration": "コラボレーション"
   },
   "coreSidebar": {
     "groups": {
@@ -1291,5 +1292,11 @@
     "searchActions": "アクションを検索...",
     "noActionsFound": "アクションが見つかりません",
     "noConfigurableProperties": "設定可能なプロパティはありません"
+  },
+  "collaboration": {
+    "tabs": {
+      "cloud": "クラウド",
+      "selfHosted": "セルフホスト"
+    }
   }
 }

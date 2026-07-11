@@ -352,14 +352,17 @@ export const chatPanelSelectedWorkspaceAtom =
   atom<ChatPanelSelectedWorkspace | null>(null);
 chatPanelSelectedWorkspaceAtom.debugLabel = "chatPanelSelectedWorkspaceAtom";
 
-export interface ChatPanelSelectedCollabOrg {
+/**
+ * Managed ORG2 Cloud org selected for the read-only CLOUD_ORG panel
+ * (cloud orgs come from the managed backend, `org2CloudOrgsAtom`).
+ */
+export interface ChatPanelSelectedCloudOrg {
   orgId: string;
-  memberId?: string;
 }
 
-export const chatPanelSelectedCollabOrgAtom =
-  atom<ChatPanelSelectedCollabOrg | null>(null);
-chatPanelSelectedCollabOrgAtom.debugLabel = "chatPanelSelectedCollabOrgAtom";
+export const chatPanelSelectedCloudOrgAtom =
+  atom<ChatPanelSelectedCloudOrg | null>(null);
+chatPanelSelectedCloudOrgAtom.debugLabel = "chatPanelSelectedCloudOrgAtom";
 
 export const chatPanelWorkspaceDashboardOpenAtom = atom<boolean>(false);
 chatPanelWorkspaceDashboardOpenAtom.debugLabel =
@@ -423,7 +426,7 @@ export const CHAT_PANEL_SURFACE_KIND = {
   WORKSPACE_EXPLORE: "workspaceExplore",
   MANAGE_ISSUES: "manageIssues",
   WORKSPACE_OVERVIEW: "workspaceOverview",
-  COLLAB_ORG: "collabOrg",
+  CLOUD_ORG: "cloudOrg",
 } as const;
 
 export type ChatPanelSurfaceKind =
@@ -457,8 +460,8 @@ export type ChatPanelSurfaceState =
       tab: WorkspaceOverviewTab;
     }
   | {
-      kind: typeof CHAT_PANEL_SURFACE_KIND.COLLAB_ORG;
-      collabOrg: ChatPanelSelectedCollabOrg;
+      kind: typeof CHAT_PANEL_SURFACE_KIND.CLOUD_ORG;
+      cloudOrg: ChatPanelSelectedCloudOrg;
     };
 
 export type ChatPanelNavigateCommand =
@@ -498,8 +501,8 @@ export type ChatPanelNavigateCommand =
       tab?: WorkspaceOverviewTab;
     }
   | {
-      kind: typeof CHAT_PANEL_SURFACE_KIND.COLLAB_ORG;
-      collabOrg: ChatPanelSelectedCollabOrg;
+      kind: typeof CHAT_PANEL_SURFACE_KIND.CLOUD_ORG;
+      cloudOrg: ChatPanelSelectedCloudOrg;
     };
 
 type SetAtom = <Value, Args extends unknown[], Result>(
@@ -512,7 +515,7 @@ function resetChatPanelSurfaceState(set: SetAtom): void {
   set(chatPanelSelectedProjectAtom, null);
   set(chatPanelSelectedProjectOrgAtom, null);
   set(chatPanelSelectedWorkspaceAtom, null);
-  set(chatPanelSelectedCollabOrgAtom, null);
+  set(chatPanelSelectedCloudOrgAtom, null);
   set(chatPanelWorkspaceDashboardOpenAtom, false);
   set(chatPanelExploreOpenAtom, false);
   set(chatPanelManageIssuesOpenAtom, false);
@@ -601,9 +604,9 @@ export const chatPanelNavigateAtom = atom(
           command.tab ?? currentWorkspaceOverviewTab
         );
         return;
-      case CHAT_PANEL_SURFACE_KIND.COLLAB_ORG:
+      case CHAT_PANEL_SURFACE_KIND.CLOUD_ORG:
         set(chatPanelContentModeAtom, CHAT_PANEL_CONTENT_MODE.NON_SESSION);
-        set(chatPanelSelectedCollabOrgAtom, command.collabOrg);
+        set(chatPanelSelectedCloudOrgAtom, command.cloudOrg);
         return;
     }
   }
@@ -658,11 +661,11 @@ export const activeChatPanelSurfaceAtom = atom<ChatPanelSurfaceState>((get) => {
     };
   }
 
-  const selectedCollabOrg = get(chatPanelSelectedCollabOrgAtom);
-  if (selectedCollabOrg) {
+  const selectedCloudOrg = get(chatPanelSelectedCloudOrgAtom);
+  if (selectedCloudOrg) {
     return {
-      kind: CHAT_PANEL_SURFACE_KIND.COLLAB_ORG,
-      collabOrg: selectedCollabOrg,
+      kind: CHAT_PANEL_SURFACE_KIND.CLOUD_ORG,
+      cloudOrg: selectedCloudOrg,
     };
   }
 

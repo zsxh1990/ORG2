@@ -22,17 +22,14 @@ import {
   clampChatWidth,
   getChatMaxWidth,
 } from "@src/engines/ChatPanel/config";
+import SessionCommentsHeaderExtras from "@src/features/Org2Cloud/SessionComments/SessionCommentsHeaderExtras";
+import { org2CloudOrgsAtom } from "@src/features/Org2Cloud/org2CloudOrgsAtom";
 import type { CreatedOrgResult } from "@src/features/TeamCollaboration/components/CreateCollabOrgView";
+import SessionForkHeaderExtras from "@src/features/TeamCollaboration/components/SessionForkHeaderExtras";
 import { useShouldOffsetChatPanelHeader } from "@src/hooks/ui/sidebar/useCollapsedSidebarChromeOffset";
 import { allAgentDefsAtom } from "@src/modules/MainApp/AgentOrgs/store/builtInAgentsAtom";
 import { getChatPanelBackgroundStyle } from "@src/modules/shared/layouts/viewContainerTokens";
 import { installAvailableAppUpdate } from "@src/scaffold/AppUpdater";
-import {
-  collabConnectionStatesAtom,
-  collabMembersAtom,
-  collabOrgsAtom,
-  remoteTeammateSessionsAtom,
-} from "@src/store/collaboration/collabOrgsAtom";
 import { projectListRefreshAtom } from "@src/store/project/projectAtom";
 import { sessionCreatorStateAtom } from "@src/store/session";
 import { tuiModeAtom } from "@src/store/session/tuiModeAtom";
@@ -44,7 +41,7 @@ import {
   chatPanelExploreOpenAtom,
   chatPanelManageIssuesOpenAtom,
   chatPanelMaximizedAtom,
-  chatPanelSelectedCollabOrgAtom,
+  chatPanelSelectedCloudOrgAtom,
   chatPanelSelectedProjectAtom,
   chatPanelSelectedProjectOrgAtom,
   chatPanelSelectedWorkItemAtom,
@@ -72,7 +69,6 @@ import { useChatPanelNavigationActions } from "./hooks/useChatPanelNavigationAct
 import { useChatPanelResize } from "./hooks/useChatPanelResize";
 import { useChatPanelSessionModals } from "./hooks/useChatPanelSessionModals";
 import { useChatPanelTabsController } from "./hooks/useChatPanelTabsController";
-import { useCollabOrgHeaderModel } from "./hooks/useCollabOrgHeaderModel";
 import { usePanelTitle } from "./hooks/usePanelTitle";
 import { useProjectWorkItemHandlers } from "./hooks/useProjectWorkItemHandlers";
 import { useViewportWidth } from "./hooks/useViewportWidth";
@@ -118,11 +114,8 @@ const ChatPanel: React.FC<ChatPanelProps> = memo(
     const selectedProject = useAtomValue(chatPanelSelectedProjectAtom);
     const selectedProjectOrg = useAtomValue(chatPanelSelectedProjectOrgAtom);
     const selectedWorkspace = useAtomValue(chatPanelSelectedWorkspaceAtom);
-    const selectedCollabOrg = useAtomValue(chatPanelSelectedCollabOrgAtom);
-    const collabOrgs = useAtomValue(collabOrgsAtom);
-    const collabMembers = useAtomValue(collabMembersAtom);
-    const collabConnectionStates = useAtomValue(collabConnectionStatesAtom);
-    const remoteTeammateSessions = useAtomValue(remoteTeammateSessionsAtom);
+    const selectedCloudOrg = useAtomValue(chatPanelSelectedCloudOrgAtom);
+    const cloudOrgs = useAtomValue(org2CloudOrgsAtom);
     const workspaceDashboardOpen = useAtomValue(
       chatPanelWorkspaceDashboardOpenAtom
     );
@@ -173,7 +166,6 @@ const ChatPanel: React.FC<ChatPanelProps> = memo(
 
     const {
       dispatchClearSession,
-      openCollabOrgSurface,
       openManageIssues,
       openStartPage,
       openWorkItemCreate,
@@ -247,21 +239,12 @@ const ChatPanel: React.FC<ChatPanelProps> = memo(
     const handleStartPageManageIssues = openManageIssues;
 
     const handleChatPanelCollabOrgCreated = useCallback(
-      (result: CreatedOrgResult) => {
-        if (result.source === "supabase") {
-          openCollabOrgSurface(result.org.id);
-        } else {
-          bumpProjectListRefresh((previous) => previous + 1);
-          showSessionSurface();
-        }
+      (_result: CreatedOrgResult) => {
+        bumpProjectListRefresh((previous) => previous + 1);
+        showSessionSurface();
         resetActiveSession();
       },
-      [
-        bumpProjectListRefresh,
-        openCollabOrgSurface,
-        resetActiveSession,
-        showSessionSurface,
-      ]
+      [bumpProjectListRefresh, resetActiveSession, showSessionSurface]
     );
 
     const handleStartPageAddApiKey = useCallback(() => {
@@ -274,14 +257,6 @@ const ChatPanel: React.FC<ChatPanelProps> = memo(
     }, []);
 
     const sessionSidebarVisible = sessionSidebarWidth > 0;
-    const collabOrgHeader = useCollabOrgHeaderModel({
-      collabConnectionStates,
-      collabMembers,
-      collabOrgs,
-      remoteTeammateSessions,
-      selectedCollabOrg,
-      t,
-    });
     const contentState = useChatPanelContentState({
       active,
       contentMode,
@@ -291,9 +266,10 @@ const ChatPanel: React.FC<ChatPanelProps> = memo(
       manageIssuesOpen,
       isChatFocus,
       panelTitle,
-      collabOrgHeaderTitle: collabOrgHeader?.title,
-      collabOrgHeaderTitleContent: collabOrgHeader?.titleContent,
-      selectedCollabOrg,
+      cloudOrgHeaderTitle: selectedCloudOrg
+        ? cloudOrgs.find((org) => org.orgId === selectedCloudOrg.orgId)?.name
+        : undefined,
+      selectedCloudOrg,
       selectedProject,
       selectedProjectOrg,
       selectedWorkItem,
@@ -319,6 +295,7 @@ const ChatPanel: React.FC<ChatPanelProps> = memo(
       handleWorkItemTitleChange,
     } = useProjectWorkItemHandlers({
       bumpProjectListRefresh,
+      createProjectContext,
       dispatchClearSession,
       handleNewSession,
       selectedProject,
@@ -340,6 +317,7 @@ const ChatPanel: React.FC<ChatPanelProps> = memo(
       resolveAiWorkItemContext,
     } = useAiWorkItemCreator({
       allAgentDefs,
+      createProjectContext,
       creatorState,
       dispatchClearSession,
       setActiveSessionId,
@@ -357,10 +335,13 @@ const ChatPanel: React.FC<ChatPanelProps> = memo(
     const {
       handleOpenExportSessionJson,
       handleOpenLinkWorkItem,
+      handleOpenCloudShareSettings,
+      showCloudShareSettings,
       sessionModals,
     } = useChatPanelSessionModals({
       activeSession,
       closeHeaderActionsMenu,
+      currentSession: currentSession ?? null,
       currentSessionId: currentSessionId ?? null,
       t,
     });
@@ -415,10 +396,10 @@ const ChatPanel: React.FC<ChatPanelProps> = memo(
     const publishSurfaceHeader =
       startPageOpen ||
       contentState.showBenchmarkSessionGroupContent ||
+      contentState.showCloudOrgContent ||
       contentState.showExploreContent ||
       contentState.showManageIssuesContent ||
       contentState.showWorkspaceDashboardContent ||
-      contentState.showCollabOrgContent ||
       contentState.showWorkspaceOverviewContent;
 
     const surfaceTabChrome = useMemo(() => {
@@ -446,7 +427,7 @@ const ChatPanel: React.FC<ChatPanelProps> = memo(
           icon: <LayoutGrid size={16} strokeWidth={1.75} />,
         };
       }
-      if (contentState.showCollabOrgContent) {
+      if (contentState.showCloudOrgContent) {
         return {
           title: contentState.headerTitle,
           icon: <UsersRound size={16} strokeWidth={1.75} />,
@@ -468,7 +449,7 @@ const ChatPanel: React.FC<ChatPanelProps> = memo(
     }, [
       contentState.headerTitle,
       contentState.showBenchmarkSessionGroupContent,
-      contentState.showCollabOrgContent,
+      contentState.showCloudOrgContent,
       contentState.showExploreContent,
       contentState.showManageIssuesContent,
       contentState.showWorkspaceDashboardContent,
@@ -517,6 +498,9 @@ const ChatPanel: React.FC<ChatPanelProps> = memo(
           titleContent={contentState.headerTitleContent}
           tabTitle={surfaceTabChrome?.title}
           tabIcon={surfaceTabChrome?.icon}
+          tabCloseAction={
+            contentState.showCloudOrgContent ? showSessionSurface : undefined
+          }
           showAgentSwitch={contentState.showExploreContent}
           agentSwitchLabel={t("navigation:labels.agent", {
             defaultValue: "Agent",
@@ -542,6 +526,7 @@ const ChatPanel: React.FC<ChatPanelProps> = memo(
           handleExploreAgentSearchToggle={handleExploreAgentSearchToggle}
           handleOpenExportSessionJson={handleOpenExportSessionJson}
           handleOpenLinkWorkItem={handleOpenLinkWorkItem}
+          handleOpenCloudShareSettings={handleOpenCloudShareSettings}
           handleOpenSearch={handleOpenSearch}
           handleNewSession={handleNewSession}
           handleOpenStartPage={handleOpenStartPage}
@@ -586,6 +571,7 @@ const ChatPanel: React.FC<ChatPanelProps> = memo(
             contentState.showProjectAgentSwitchInHeader
           }
           showSessionContent={contentState.showSessionContent}
+          showCloudShareSettings={showCloudShareSettings}
           showStartPage={startPageOpen}
           showWorkItemAgentCreator={showWorkItemAgentCreator}
           showTuiModeToggle={showTuiModeToggle}
@@ -593,6 +579,14 @@ const ChatPanel: React.FC<ChatPanelProps> = memo(
           handleTuiModeToggle={handleTuiModeToggle}
           tabStrip={tabStrip}
           tabStripPlus={tabStripPlus}
+          sessionHeaderExtras={
+            <>
+              {/* Session-level cloud notes (Phase F) — renders null for
+                  non-cloud sessions, exactly like the fork extras. */}
+              <SessionCommentsHeaderExtras session={currentSession ?? null} />
+              <SessionForkHeaderExtras session={currentSession ?? null} />
+            </>
+          }
           showWorkItemAgentSwitchInHeader={
             contentState.showWorkItemAgentSwitchInHeader
           }
@@ -613,7 +607,7 @@ const ChatPanel: React.FC<ChatPanelProps> = memo(
         handleRegisterSearchOpen={handleRegisterSearchOpen}
         paginationEnabled={paginationEnabled}
         position={position}
-        selectedCollabOrg={selectedCollabOrg}
+        selectedCloudOrg={selectedCloudOrg}
         selectedProject={selectedProject}
         selectedProjectOrg={selectedProjectOrg}
         selectedWorkItem={selectedWorkItem}
@@ -621,7 +615,7 @@ const ChatPanel: React.FC<ChatPanelProps> = memo(
         showBenchmarkSessionGroupContent={
           contentState.showBenchmarkSessionGroupContent
         }
-        showCollabOrgContent={contentState.showCollabOrgContent}
+        showCloudOrgContent={contentState.showCloudOrgContent}
         showEmptyChatFocusRestoreButton={
           contentState.showEmptyChatFocusRestoreButton
         }

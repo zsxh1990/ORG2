@@ -498,6 +498,12 @@ const WorkItemsPage: React.FC<WorkItemsPageProps> = ({
         workItemPrefix={displayProject.workItemPrefix ?? "PRJ"}
         workItemPrefixCustom={displayProject.workItemPrefixCustom ?? false}
         onUpdateWorkItemPrefix={handleWorkItemPrefixUpdate}
+        // Cloud delete gate (design §16.9): under a cloud-synced org only
+        // admins may delete a project — the server rejects non-admin delete
+        // tombstones (ORG2_ADMIN_REQUIRED) and the push ack is handled by
+        // the engine ack path (ProjectSyncChannel.ts). There is no local
+        // role mirror to gate on client-side, so the button stays enabled
+        // and the server stays authoritative.
         onDeleteProject={handleDeleteProject}
         projectMembers={displayProject.members ?? []}
         onUpdateProjectMembers={handleUpdateProjectMembers}

@@ -14,6 +14,7 @@ import {
   CalendarArrowUp,
   ChartNoAxesGantt,
   ClipboardList,
+  Cloud,
   Code,
   CreditCard,
   Database,
@@ -145,6 +146,10 @@ export const SEGMENT_REGISTRY: Record<string, SegmentRegistryEntry> = {
 
   // settings sections
   general: { labelKey: "settings:sections.general", icon: Settings2 },
+  collaboration: {
+    labelKey: "settings:sections.collaboration",
+    icon: Cloud,
+  },
   appearance: { labelKey: "settings:sections.appearance", icon: Palette },
   editor: { labelKey: "settings:sections.editorAndWorkspace", icon: Code },
   update: { labelKey: "settings:sections.appUpdate", icon: Package },

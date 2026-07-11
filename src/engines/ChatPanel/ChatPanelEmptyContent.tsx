@@ -246,6 +246,10 @@ export function ChatPanelEmptyContent({
           const workItemCreator = (
             <Suspense fallback={null}>
               <CreateWorkItemView
+                orgId={createProjectContext?.orgId}
+                scopeBreadcrumbLabel={
+                  createProjectContext?.scopeBreadcrumbLabel
+                }
                 repoPath={workspacePath}
                 onCancel={handleCancelWorkItemCreate}
                 onSetUnsaved={() => undefined}

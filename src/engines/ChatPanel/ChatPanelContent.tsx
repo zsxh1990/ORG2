@@ -7,7 +7,7 @@ import Tooltip from "@src/components/Tooltip";
 import { getShortcutKeys } from "@src/config/keyboard/shortcutDisplay";
 import type {
   ChatHistoryDisplayMode,
-  ChatPanelSelectedCollabOrg,
+  ChatPanelSelectedCloudOrg,
   ChatPanelSelectedProject,
   ChatPanelSelectedProjectOrg,
   ChatPanelSelectedWorkItem,
@@ -21,8 +21,8 @@ const BenchmarkPanel = React.lazy(() =>
     default: module.BenchmarkPanel,
   }))
 );
-const CollabOrgPanelView = React.lazy(
-  () => import("./panels/CollabOrgPanelView")
+const CloudOrgPanelView = React.lazy(
+  () => import("./panels/CloudOrgPanelView")
 );
 const ProjectOrgPanelView = React.lazy(
   () => import("./panels/ProjectOrgPanelView")
@@ -53,13 +53,13 @@ interface ChatPanelContentProps {
   displayMode: ChatHistoryDisplayMode;
   paginationEnabled: boolean;
   position: "left" | "right";
-  selectedCollabOrg: ChatPanelSelectedCollabOrg | null;
+  selectedCloudOrg: ChatPanelSelectedCloudOrg | null;
   selectedProject: ChatPanelSelectedProject | null;
   selectedProjectOrg: ChatPanelSelectedProjectOrg | null;
   selectedWorkItem: ChatPanelSelectedWorkItem | null;
   selectedWorkspace: ChatPanelSelectedWorkspace | null;
   showBenchmarkSessionGroupContent: boolean;
-  showCollabOrgContent: boolean;
+  showCloudOrgContent: boolean;
   showEmptyChatFocusRestoreButton: boolean;
   showExploreContent: boolean;
   showManageIssuesContent: boolean;
@@ -81,13 +81,13 @@ export function ChatPanelContent({
   displayMode,
   paginationEnabled,
   position,
-  selectedCollabOrg,
+  selectedCloudOrg,
   selectedProject,
   selectedProjectOrg,
   selectedWorkItem,
   selectedWorkspace,
   showBenchmarkSessionGroupContent,
-  showCollabOrgContent,
+  showCloudOrgContent,
   showEmptyChatFocusRestoreButton,
   showExploreContent,
   showManageIssuesContent,
@@ -136,9 +136,9 @@ export function ChatPanelContent({
         <Suspense fallback={null}>
           <ManageIssuesPanelView />
         </Suspense>
-      ) : showCollabOrgContent && selectedCollabOrg ? (
+      ) : showCloudOrgContent && selectedCloudOrg ? (
         <Suspense fallback={null}>
-          <CollabOrgPanelView selectedCollabOrg={selectedCollabOrg} />
+          <CloudOrgPanelView selectedCloudOrg={selectedCloudOrg} />
         </Suspense>
       ) : showWorkspaceOverviewContent && selectedWorkspace ? (
         <Suspense fallback={null}>

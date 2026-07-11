@@ -804,6 +804,34 @@ export interface E2EHelpers {
     patch: string;
   }) => Promise<Result<{ status: Json }>>;
   getBenchmarkRunStatus: (runId: string) => Promise<Result<{ status: Json }>>;
+  cloudSeedAuthState: (opts: {
+    supabaseUrl: string;
+    anonKey: string;
+    userId: string;
+    accessToken: string;
+    refreshToken: string;
+    expiresAt: number;
+    displayName?: string;
+  }) => Promise<Result<{ userId: string }>>;
+  cloudClearAuthState: () => Promise<{ ok: true } | Err>;
+  cloudReadAuthState: () => Promise<
+    Result<{ signedIn: boolean; userId: string | null }>
+  >;
+  cloudSeedOrgs: (opts: {
+    orgs: Array<{ orgId: string; name: string; role: string }>;
+  }) => Promise<Result<{ count: number }>>;
+  cloudListOrgs: () => Promise<Result<{ orgs: Json[] }>>;
+  cloudSeedPendingInvite: (opts: {
+    link: string;
+  }) => Promise<Result<{ inviteCode: string }>>;
+  cloudTagSessionToOrg: (opts: {
+    sessionId: string;
+    orgId: string;
+  }) => Promise<{ ok: true } | Err>;
+  cloudOpenSyncLevelDialog: (opts: {
+    sessionId: string;
+  }) => Promise<Result<{ sessionId: string }>>;
+  cloudCloseSyncLevelDialog: () => Promise<{ ok: true } | Err>;
   getLocationPathname: () => string;
 }
 

@@ -107,6 +107,7 @@ pub mod agent_sessions; // Agent session management (CLI, event pipeline, persis
 pub mod api;
 pub mod benchmark;
 pub mod infrastructure; // In-tree-only cross-cutting infrastructure (paths, platform, archive, index_manager, jsonrpc, housekeeping). Leaf pieces live in their own workspace crates.
+pub mod org2_cloud; // ORG2 Cloud in-app login window (design §8)
 pub mod orgtrack;
 pub(crate) mod setup;
 pub mod usage_diagnostics;

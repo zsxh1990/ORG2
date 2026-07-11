@@ -11,6 +11,7 @@ interface ChatPanelSurfaceHeaderPublisherProps {
   titleContent?: React.ReactNode;
   tabTitle?: string;
   tabIcon?: React.ReactNode;
+  tabCloseAction?: (() => void) | null;
   enabled: boolean;
   showAgentSwitch?: boolean;
   agentSwitchLabel?: string;
@@ -23,6 +24,7 @@ export function ChatPanelSurfaceHeaderPublisher({
   titleContent,
   tabTitle,
   tabIcon,
+  tabCloseAction,
   enabled,
   showAgentSwitch = false,
   agentSwitchLabel = "Agent",
@@ -39,6 +41,7 @@ export function ChatPanelSurfaceHeaderPublisher({
     return {
       tabTitle: tabTitle ?? title,
       tabIcon,
+      tabCloseAction,
       content: (
         <span className="flex min-w-0 max-w-full cursor-default items-center gap-2">
           {titleNode}
@@ -67,6 +70,7 @@ export function ChatPanelSurfaceHeaderPublisher({
     onAgentSwitchChange,
     showAgentSwitch,
     tabIcon,
+    tabCloseAction,
     tabTitle,
     title,
     titleContent,

@@ -151,6 +151,9 @@ agent_sessions::cli::platform_adapters::gemini::oauth::start_gemini_oauth_login,
 agent_sessions::cli::platform_adapters::gemini::oauth::exchange_gemini_oauth_code,
 agent_sessions::cli::platform_adapters::gemini::oauth::create_gemini_oauth_webview,
 agent_sessions::cli::platform_adapters::gemini::oauth::close_gemini_oauth_webview,
+// ORG2 Cloud - in-app login + billing windows (design §8)
+org2_cloud::org2_cloud_open_login,
+org2_cloud::org2_cloud_open_billing,
 // Runner commands - Kiro Credentials (PTY-driven `kiro-cli login` flow).
 // The direct-AWS-SDK SSO variant (`start_kiro_sso_login` / `cancel_kiro_sso_login`)
 // has been archived to `.archive/kiro-sso/` to drop the AWS SDK dep tree.
@@ -543,6 +546,11 @@ project_management::projects::commands::project_personal_workspace,
 project_management::projects::commands::project_read_orgs,
 project_management::projects::commands::project_create_org,
 project_management::projects::commands::project_configure_org_git_folder_sync,
+project_management::projects::commands::project_configure_org_collab_sync,
+project_management::projects::commands::project_collab_outbox_drain,
+project_management::projects::commands::project_collab_outbox_ack,
+project_management::projects::commands::project_collab_apply_remote,
+project_management::projects::commands::project_collab_leave_cleanup,
 project_management::projects::commands::project_sync_org_git_folder,
 project_management::projects::commands::project_resolve_org_git_folder_conflict,
 project_management::projects::commands::project_read_projects,

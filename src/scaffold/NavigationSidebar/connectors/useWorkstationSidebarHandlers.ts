@@ -7,6 +7,25 @@ import { deleteSession } from "@src/api/tauri/agent";
 import { benchmarkApi } from "@src/api/tauri/benchmark";
 import { rpc } from "@src/api/tauri/rpc";
 import Message from "@src/components/Message";
+import { org2CloudAuthAtom } from "@src/features/Org2Cloud/org2CloudAuthAtom";
+import { ensureFreshSession } from "@src/features/Org2Cloud/org2CloudClient";
+import {
+  buildCloudOrgSelectorValue,
+  org2CloudOrgsAtom,
+} from "@src/features/Org2Cloud/org2CloudOrgsAtom";
+import {
+  deleteSession as deleteCloudSession,
+  isOrg2SyncErrorCode,
+} from "@src/features/Org2Cloud/org2CloudSyncClient";
+import { org2CloudSyncEngine } from "@src/features/Org2Cloud/org2CloudSyncEngine";
+import {
+  getSessionForkedFrom,
+  removeForkRelayEntry,
+} from "@src/features/TeamCollaboration/forkSession";
+import {
+  isSessionTaggedToCloudOrg,
+  sessionOrgTagsAtom,
+} from "@src/features/TeamCollaboration/sessionOrgTagsAtom";
 import { createLogger } from "@src/hooks/logger";
 import type { GoToNewSessionOptions } from "@src/hooks/navigation/useAppNavigation";
 import type { NavigationMenuItem } from "@src/scaffold/NavigationSidebar/components/NavigationMenu/config";
@@ -66,6 +85,12 @@ interface UseWorkstationSidebarHandlersParams {
   tCommon: (key: string, defaultValue?: string) => string;
   onOpenChatPanelTab: (tabId: string) => void;
   onCloseChatPanelTab: (tabId: string) => Promise<void>;
+  /**
+   * Cloud-org remote session rows (`cloudremote-<orgId>|<rowId>` ids, built
+   * by cloudSessionsSection). Consulted BEFORE the sessionMap fallback —
+   * these rows have no local Session yet. Returns true when handled.
+   */
+  onCloudRemoteItemClick?: (item: NavigationMenuItem) => boolean;
 }
 
 interface UseWorkstationSidebarHandlersResult {
@@ -90,6 +115,7 @@ export function useWorkstationSidebarHandlers({
   tCommon,
   onOpenChatPanelTab,
   onCloseChatPanelTab,
+  onCloudRemoteItemClick,
 }: UseWorkstationSidebarHandlersParams): UseWorkstationSidebarHandlersResult {
   const navigateChatPanel = useSetAtom(chatPanelNavigateAtom);
   const setBenchmarkAgentBatchStatus = useSetAtom(
@@ -100,6 +126,9 @@ export function useWorkstationSidebarHandlers({
     benchmarkActiveBatchTaskIdAtom
   );
   const pagination = useAtomValue(sessionPaginationAtom);
+  const cloudAuth = useAtomValue(org2CloudAuthAtom);
+  const cloudOrgs = useAtomValue(org2CloudOrgsAtom);
+  const sessionOrgTags = useAtomValue(sessionOrgTagsAtom);
   const handleDeleteSession = useCallback(
     async (sessionId: string) => {
       try {
@@ -108,12 +137,52 @@ export function useWorkstationSidebarHandlers({
           if (tabId) await onCloseChatPanelTab(tabId);
           return;
         }
+        const session = sessionMap.get(sessionId);
+        const forkedFrom = session ? getSessionForkedFrom(session) : undefined;
+        // Cloud retraction targets, mirroring the engine's publish targets:
+        // a fork publishes only to its source org; an ordinary session
+        // publishes to orgs it is explicitly owned by or Move-tagged to.
+        // Owner delete = retract everywhere it was published — a local-only
+        // delete would leave a ghost row every teammate still sees.
+        const cloudTargetOrgIds = forkedFrom
+          ? [forkedFrom.orgId]
+          : session
+            ? cloudOrgs
+                .filter(
+                  (org) =>
+                    session.orgId === buildCloudOrgSelectorValue(org.orgId) ||
+                    isSessionTaggedToCloudOrg(
+                      sessionOrgTags,
+                      sessionId,
+                      org.orgId
+                    )
+                )
+                .map((org) => org.orgId)
+            : [];
+        if (cloudTargetOrgIds.length > 0) {
+          const fresh = cloudAuth ? await ensureFreshSession(cloudAuth) : null;
+          if (!fresh) {
+            throw new Error("Cannot retract cloud session without cloud auth");
+          }
+          for (const orgId of cloudTargetOrgIds) {
+            try {
+              await deleteCloudSession(fresh.accessToken, orgId, sessionId);
+            } catch (error) {
+              // Never pushed (or already tombstoned) — nothing to retract.
+              if (!isOrg2SyncErrorCode(error, "ORG2_SESSION_NOT_FOUND")) {
+                throw error;
+              }
+            }
+            org2CloudSyncEngine.invalidatePushedMetadataHash(orgId, sessionId);
+          }
+        }
         if (isCliSession(sessionId)) {
           await invokeTauri("cli_agent_delete", { sessionId });
         } else {
           await deleteSession(sessionId);
         }
         removeSession(sessionId);
+        removeForkRelayEntry(sessionId);
 
         if (sessionId === activeSessionId) {
           goToNewSession();
@@ -123,7 +192,16 @@ export function useWorkstationSidebarHandlers({
         Message.error(tCommon("sessions:chat.failedToDeleteSession"));
       }
     },
-    [activeSessionId, goToNewSession, onCloseChatPanelTab, tCommon]
+    [
+      activeSessionId,
+      cloudAuth,
+      cloudOrgs,
+      goToNewSession,
+      onCloseChatPanelTab,
+      sessionMap,
+      sessionOrgTags,
+      tCommon,
+    ]
   );
 
   const handleExportMarkdown = useCallback(
@@ -211,6 +289,10 @@ export function useWorkstationSidebarHandlers({
         return;
       }
 
+      // Teammate rows in the cloud "Team sessions" section import remotely —
+      // resolve them before the local sessionMap fallback.
+      if (onCloudRemoteItemClick?.(item)) return;
+
       const originalSession = sessionMap.get(item.id);
       if (!originalSession) return;
 
@@ -252,6 +334,7 @@ export function useWorkstationSidebarHandlers({
       goToNewSession,
       navigateChatPanel,
       navigateTo,
+      onCloudRemoteItemClick,
       onOpenChatPanelTab,
       promoteActiveSessionCreatorDraft,
       selectedMenuItemId,

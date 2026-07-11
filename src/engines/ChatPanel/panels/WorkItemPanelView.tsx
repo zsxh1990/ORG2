@@ -197,10 +197,17 @@ export const WorkItemPanelView: React.FC<WorkItemPanelViewProps> = ({
             selectedWorkItem.workItem,
             updates
           );
+          // Keep the item under its owning org — the Rust upsert
+          // overwrites org_id on conflict, so an orgless write would
+          // re-home a collab-org item to personal-org and detach it
+          // from sync.
           await projectApi.writeStandaloneWorkItem(
             selectedWorkItem.shortId,
             toStandaloneFrontmatter(updatedWorkItem, selectedWorkItem.shortId),
-            updatedWorkItem.spec ?? ""
+            updatedWorkItem.spec ?? "",
+            selectedWorkItem.orgId
+              ? { orgId: selectedWorkItem.orgId }
+              : undefined
           );
           setSelectedWorkItem({
             ...selectedWorkItem,

@@ -62,6 +62,7 @@ import {
 } from "./e2e/helpers/accounts";
 import { createAgentOrgHelpers } from "./e2e/helpers/agentOrgs";
 import { createBenchmarkE2EHelpers } from "./e2e/helpers/benchmark";
+import { createCloudHelpers } from "./e2e/helpers/cloud";
 import { createConfigHelpers } from "./e2e/helpers/config";
 import { createDebugEndpointHelpers } from "./e2e/helpers/debugEndpoints";
 import { createExternalToolHelpers } from "./e2e/helpers/externalTools";
@@ -306,6 +307,18 @@ export const E2EBootstrap: FC = () => {
       getBenchmarkRunStatus,
     } = createBenchmarkE2EHelpers(store);
 
+    const {
+      cloudSeedAuthState,
+      cloudClearAuthState,
+      cloudReadAuthState,
+      cloudSeedOrgs,
+      cloudListOrgs,
+      cloudSeedPendingInvite,
+      cloudTagSessionToOrg,
+      cloudOpenSyncLevelDialog,
+      cloudCloseSyncLevelDialog,
+    } = createCloudHelpers({ store });
+
     const helpers: E2EHelpers = {
       addAccount,
       addCursorNativeAccount,
@@ -480,6 +493,15 @@ export const E2EBootstrap: FC = () => {
       inspectBenchmarkRun,
       startLocalDockerBenchmarkRun,
       getBenchmarkRunStatus,
+      cloudSeedAuthState,
+      cloudClearAuthState,
+      cloudReadAuthState,
+      cloudSeedOrgs,
+      cloudListOrgs,
+      cloudSeedPendingInvite,
+      cloudTagSessionToOrg,
+      cloudOpenSyncLevelDialog,
+      cloudCloseSyncLevelDialog,
     };
 
     registerE2EHelpers(helpers);

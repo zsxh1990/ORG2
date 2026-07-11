@@ -7,6 +7,8 @@ export interface ChatPanelHeaderSlots {
   trailing?: ReactNode;
   tabTitle?: string;
   tabIcon?: ReactNode;
+  /** Optional close action for a non-session surface represented in the tab strip. */
+  tabCloseAction?: (() => void) | null;
   backAction?: (() => void) | null;
   backLabel?: string;
 }
@@ -28,6 +30,7 @@ function isChatPanelHeaderSlots(
       "trailing" in contribution ||
       "tabTitle" in contribution ||
       "tabIcon" in contribution ||
+      "tabCloseAction" in contribution ||
       "backAction" in contribution ||
       "backLabel" in contribution)
   );

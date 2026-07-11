@@ -129,7 +129,12 @@ export function useSubmitMessage({
 
   return useCallback(
     async (options: SubmitMessageOptions = {}) => {
-      if (wpReadOnly) {
+      // Imported teammate replays are intentionally read-only in the event
+      // store, but their composer owns an onSubmitOverride that performs
+      // fork-before-send. Let that coordinator inspect the submission before
+      // applying the ordinary read-only guard; otherwise the generic
+      // "No active session" toast makes the fork flow unreachable.
+      if (wpReadOnly && !onSubmitOverride) {
         Message.warning(t("chat.noActiveSession"));
         return;
       }

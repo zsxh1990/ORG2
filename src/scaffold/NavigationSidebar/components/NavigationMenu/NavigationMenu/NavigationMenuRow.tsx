@@ -34,6 +34,7 @@ interface NavigationMenuParentRowProps extends Omit<
     item: NavigationMenuItem
   ) => void;
   onRowMouseEnter: NavigationMenuRowMouseEnterHandler;
+  onRowActionClick: NavigationMenuRowActionClickHandler;
   onToggleSubmenu: (key: string) => void;
   compactRows: boolean;
 }
@@ -54,6 +55,7 @@ export const NavigationMenuParentRow = React.forwardRef<
     onMenuItemClick,
     onMenuItemContextMenu,
     onRowMouseEnter,
+    onRowActionClick,
     onToggleSubmenu,
     compactRows,
     onMouseEnter,
@@ -97,7 +99,7 @@ export const NavigationMenuParentRow = React.forwardRef<
       {dragState && <ReferenceDragGhost dragState={dragState} />}
       <div
         data-testid={item.dataTestId}
-        className={`group flex ${rowHeightClass} items-center justify-between rounded-lg transition-colors duration-150 ${
+        className={`group/parent flex ${rowHeightClass} items-center justify-between rounded-lg transition-colors duration-150 ${
           isChild ? "pl-5 pr-2" : "px-2"
         } ${submenuSelected ? "cursor-default bg-sidebar-selected text-text-1" : cursorReset ? "cursor-default text-text-1 hover:bg-sidebar-selected" : "cursor-pointer text-text-1 hover:bg-sidebar-selected"}`}
         onClick={() => {
@@ -130,11 +132,30 @@ export const NavigationMenuParentRow = React.forwardRef<
         </div>
         {!collapsed && (
           <span className="ml-1 inline-flex flex-shrink-0 items-center gap-1.5 leading-none">
-            {item.trailingElement && (
-              <span className="inline-flex flex-shrink-0 items-center leading-none">
-                {item.trailingElement}
-              </span>
-            )}
+            {/* Cloud thread roots carry hover metadata (owner · time) and
+                Fork/More actions; parentHoverGroup keys the reveal on the
+                named group so nested child rows can't capture it. */}
+            <NavigationMenuRowAccessorySlot
+              parentHoverGroup
+              persistentContent={item.trailingElement}
+              hoverContent={
+                item.shortcut ? (
+                  <span className="max-w-[6rem] truncate text-[11px] text-text-2">
+                    {item.shortcut}
+                  </span>
+                ) : undefined
+              }
+              actionContent={
+                item.showMoreActions
+                  ? renderRowActions({
+                      item,
+                      t,
+                      onMenuItemContextMenu,
+                      onRowActionClick,
+                    })
+                  : undefined
+              }
+            />
             <button
               type="button"
               aria-label={isOpen ? t("actions.collapse") : t("actions.expand")}

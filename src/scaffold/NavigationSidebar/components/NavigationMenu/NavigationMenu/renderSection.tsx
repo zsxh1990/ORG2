@@ -68,6 +68,7 @@ export function renderNavigationMenuItem({
       onMenuItemClick={onMenuItemClick}
       onMenuItemContextMenu={onMenuItemContextMenu}
       onRowMouseEnter={onRowMouseEnter}
+      onRowActionClick={onRowActionClick}
       onToggleSubmenu={onToggleSubmenu}
       compactRows={compactRows}
     />

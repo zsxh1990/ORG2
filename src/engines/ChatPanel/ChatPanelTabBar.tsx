@@ -87,6 +87,7 @@ interface TabPillProps {
   isActive: boolean;
   titleOverride?: string;
   iconOverride?: React.ReactNode;
+  closeOverride?: (() => void) | null;
   onActivate: (id: string) => void;
   onClose: (id: string) => void;
 }
@@ -96,12 +97,21 @@ const TabPill = memo(function TabPill({
   isActive,
   titleOverride,
   iconOverride,
+  closeOverride,
   onActivate,
   onClose,
 }: TabPillProps) {
   const { t } = useTranslation();
   const [hovered, setHovered] = useState(false);
-  const showCloseSlot = tab.closable && hovered;
+  const closeable = tab.closable || Boolean(closeOverride);
+  const showCloseSlot = closeable && hovered;
+  const handleClose = () => {
+    if (closeOverride) {
+      closeOverride();
+      return;
+    }
+    onClose(tab.id);
+  };
 
   // Read session data for icon + hover card (session tabs only)
   const session = useAtomValue(sessionByIdAtom(tab.sessionId ?? ""));
@@ -167,7 +177,7 @@ const TabPill = memo(function TabPill({
       title={displayTitle}
       onClick={() => onActivate(tab.id)}
       onAuxClick={(evt) => {
-        if (evt.button === 1 && tab.closable) onClose(tab.id);
+        if (evt.button === 1 && closeable) handleClose();
       }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
@@ -190,12 +200,12 @@ const TabPill = memo(function TabPill({
         )}
         <TabLabelRowScrim visible={showCloseSlot} />
       </div>
-      {tab.closable && (
+      {closeable && (
         <TabPillCloseButton
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
-            onClose(tab.id);
+            handleClose();
           }}
           title={t("actions.close")}
           showX={hovered}
@@ -387,6 +397,7 @@ export function ChatPanelTabBar({
   const closeTab = useSetAtom(closeAndDestroyChatPanelTabAtom);
   const nextTab = useSetAtom(nextChatPanelTabAtom);
   const prevTab = useSetAtom(prevChatPanelTabAtom);
+  const tabCloseAction = headerSlots?.tabCloseAction;
 
   const tabsRef = useRef(state);
   useEffect(() => {
@@ -408,7 +419,10 @@ export function ChatPanelTabBar({
         const active = tabsRef.current.tabs.find(
           (tab) => tab.id === tabsRef.current.activeTabId
         );
-        if (active?.closable) {
+        if (tabCloseAction) {
+          evt.preventDefault();
+          tabCloseAction();
+        } else if (active?.closable) {
           evt.preventDefault();
           void closeTab(active.id);
         }
@@ -430,7 +444,7 @@ export function ChatPanelTabBar({
         return;
       }
     },
-    [closeTab, nextTab, prevTab, onNewSession, containerRef]
+    [closeTab, nextTab, onNewSession, prevTab, tabCloseAction, containerRef]
   );
 
   useEffect(() => {
@@ -471,6 +485,7 @@ export function ChatPanelTabBar({
               isActive={isActive}
               titleOverride={isActive ? headerSlots?.tabTitle : undefined}
               iconOverride={isActive ? headerSlots?.tabIcon : undefined}
+              closeOverride={isActive ? tabCloseAction : undefined}
               onActivate={activateTab}
               onClose={closeTab}
             />

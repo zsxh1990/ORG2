@@ -8,6 +8,7 @@ import { SETTINGS_BASE, settingsPathParts } from "./shared";
 
 export type SettingsSectionSegment =
   | "general"
+  | "collaboration"
   | "appearance"
   | "editor"
   | "update"
@@ -17,6 +18,7 @@ export type SettingsSubpageSegment = "editor-appearance";
 
 export const SETTINGS_SECTIONS: readonly SettingsSectionSegment[] = [
   "general",
+  "collaboration",
   "appearance",
   "editor",
   "update",
@@ -29,6 +31,7 @@ export const SETTINGS_SUBPAGES: readonly SettingsSubpageSegment[] = [
 
 export const SETTINGS_SECTION_TABS = {
   general: ["general", "notifications", "shortcuts"],
+  collaboration: ["cloud", "self-hosted"],
   appearance: ["app", "code-editor", "chat-panel"],
   editor: ["editor", "index"],
   monitor: ["resources", "network", "storage"],
