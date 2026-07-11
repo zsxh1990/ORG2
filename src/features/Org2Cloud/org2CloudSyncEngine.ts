@@ -49,6 +49,9 @@
  * stretches the SAME chain to `HIDDEN_PASS_INTERVAL_MS`, and the
  * `visibilitychange` back to visible snaps it back with one immediate pass.
  */
+import { listen } from "@tauri-apps/api/event";
+import type { UnlistenFn } from "@tauri-apps/api/event";
+
 import { getImportedHistorySourceBySessionId } from "@src/api/tauri/externalHistory";
 import Message from "@src/components/Message";
 import { eventStoreProxy } from "@src/engines/SessionCore/core/store/EventStoreProxy";
@@ -155,6 +158,8 @@ export const PASS_INTERVAL_MS = 60_000;
  */
 export const HIDDEN_PASS_INTERVAL_MS = 300_000;
 const ACTIVITY_DEBOUNCE_MS = 3_000;
+/** `orgii-data-changed` → projects-plane pass debounce (coalesces mutation bursts). */
+export const DATA_CHANGED_DEBOUNCE_MS = 1_500;
 /** Repo-scope mirror refresh cadence (server truth changes rarely). */
 const SCOPE_HYDRATE_TTL_MS = 10 * 60_000;
 /**
@@ -301,6 +306,8 @@ export class Org2CloudSyncEngine {
   private generation = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private activityTimer: ReturnType<typeof setTimeout> | null = null;
+  private dataChangedTimer: ReturnType<typeof setTimeout> | null = null;
+  private dataChangedUnlisten: Promise<UnlistenFn> | null = null;
   private eventStoreUnsubscribe: (() => void) | null = null;
   private passRunning = false;
   private passDirty = false;
@@ -312,6 +319,8 @@ export class Org2CloudSyncEngine {
   private lastInboundPassAtMs = 0;
   /** Set by a Realtime invalidation so the next pass runs inbound now. */
   private forceInboundNextPass = false;
+  /** Set by `orgii-data-changed` so the next pass drains the projects plane. */
+  private forceProjectsNextPass = false;
   /** Orgs backed off after quota/disabled errors (until next start()). */
   private readonly backedOffOrgIds = new Set<string>();
   /** Orgs already warned about (toast fires exactly once per start()). */
@@ -400,6 +409,9 @@ export class Org2CloudSyncEngine {
     if (typeof document !== "undefined") {
       document.addEventListener("visibilitychange", this.onVisibilityChange);
     }
+    this.dataChangedUnlisten = listen("orgii-data-changed", () => {
+      this.scheduleProjectsPass();
+    });
     this.schedulePass(0);
   }
 
@@ -411,6 +423,10 @@ export class Org2CloudSyncEngine {
     this.timer = null;
     if (this.activityTimer !== null) clearTimeout(this.activityTimer);
     this.activityTimer = null;
+    if (this.dataChangedTimer !== null) clearTimeout(this.dataChangedTimer);
+    this.dataChangedTimer = null;
+    void this.dataChangedUnlisten?.then((unlisten) => unlisten());
+    this.dataChangedUnlisten = null;
     this.eventStoreUnsubscribe?.();
     this.eventStoreUnsubscribe = null;
     if (typeof document !== "undefined") {
@@ -432,6 +448,7 @@ export class Org2CloudSyncEngine {
     for (const resolve of this.passDrainWaiters.splice(0)) resolve();
     this.lastInboundPassAtMs = 0;
     this.forceInboundNextPass = false;
+    this.forceProjectsNextPass = false;
     this.store = null;
   }
 
@@ -528,6 +545,19 @@ export class Org2CloudSyncEngine {
       if (isDocumentHidden()) return; // hid during the debounce window
       void this.runSyncPass();
     }, ACTIVITY_DEBOUNCE_MS);
+  }
+
+  /** `orgii-data-changed` → prompt debounced projects-plane drain; the remote-apply echo self-terminates (empty outbox + advanced cursor ⇒ no re-emit). */
+  private scheduleProjectsPass(): void {
+    if (!this.started) return;
+    this.forceProjectsNextPass = true;
+    if (isDocumentHidden()) return;
+    if (this.dataChangedTimer !== null) clearTimeout(this.dataChangedTimer);
+    this.dataChangedTimer = setTimeout(() => {
+      this.dataChangedTimer = null;
+      if (isDocumentHidden()) return;
+      void this.runSyncPass();
+    }, DATA_CHANGED_DEBOUNCE_MS);
   }
 
   /** `es:changed` for a session: drop its clean markers so the next pass
@@ -832,8 +862,9 @@ export class Org2CloudSyncEngine {
       this.forceInboundNextPass ||
       nowMs - this.lastInboundPassAtMs >= INBOUND_FALLBACK_INTERVAL_MS;
     this.forceInboundNextPass = false;
-    if (runInbound) {
-      this.lastInboundPassAtMs = nowMs;
+    const runProjects = runInbound || this.forceProjectsNextPass;
+    this.forceProjectsNextPass = false;
+    if (runProjects) {
       for (const org of orgs) {
         if (this.generation !== generation) return;
         if (getCloudEndpoint().supabaseUrl !== passSupabaseUrl) return;
@@ -850,6 +881,9 @@ export class Org2CloudSyncEngine {
           log.warn(`cloud project sync failed for org ${org.orgId}:`, error);
         }
       }
+    }
+    if (runInbound) {
+      this.lastInboundPassAtMs = nowMs;
 
       // Comment agent tasks (agent-pickup Phase 5), AFTER the project plane.
       // Org-wide like work items — task visibility mirrors the session-listing

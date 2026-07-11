@@ -54,12 +54,29 @@ import type {
 } from "./org2CloudSyncClient";
 import { Org2CloudSyncError } from "./org2CloudSyncClient";
 import {
+  DATA_CHANGED_DEBOUNCE_MS,
   HIDDEN_PASS_INTERVAL_MS,
   Org2CloudSyncEngine,
   PASS_INTERVAL_MS,
   buildCloudSessionMetadata,
   isCloudPushCandidate,
 } from "./org2CloudSyncEngine";
+
+const { tauriEventListeners } = vi.hoisted(() => ({
+  tauriEventListeners: new Map<string, Set<(event: unknown) => void>>(),
+}));
+
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(async (name: string, handler: (event: unknown) => void) => {
+    let handlers = tauriEventListeners.get(name);
+    if (!handlers) {
+      handlers = new Set();
+      tauriEventListeners.set(name, handlers);
+    }
+    handlers.add(handler);
+    return () => handlers.delete(handler);
+  }),
+}));
 
 vi.mock("@src/engines/SessionCore/core/store/EventStoreProxy", () => ({
   eventStoreProxy: {
@@ -273,6 +290,15 @@ function makeBridge() {
 
 /** Fire the engine's eventStore subscription as an `es:changed` envelope
  * for one session (production: EventStoreProxy notifies on every write). */
+/** Fire the engine's `orgii-data-changed` Tauri subscription (production:
+ * every local project/work-item mutation site + the bridge's
+ * notifyDataChanged emit this). */
+function emitDataChanged(): void {
+  for (const handler of tauriEventListeners.get("orgii-data-changed") ?? []) {
+    handler({ payload: undefined });
+  }
+}
+
 function notifySessionEvents(sessionId: string): void {
   for (const [listener] of eventStoreMock.subscribe.mock.calls) {
     (listener as (snapshot: unknown, sessionId: string) => void)(
@@ -291,6 +317,7 @@ describe("Org2CloudSyncEngine", () => {
   let engine: Org2CloudSyncEngine;
 
   beforeEach(() => {
+    tauriEventListeners.clear();
     client = makeClient();
     projectsClient = makeProjectsClient();
     tasksClient = makeTasksClient();
@@ -1088,6 +1115,70 @@ describe("Org2CloudSyncEngine", () => {
     expect(store.get(org2CloudCollabStateCursorsAtom)).toEqual({});
     // The failure stays contained (no backoff toast for plain errors).
     expect(messageMock.warning).not.toHaveBeenCalled();
+  });
+
+  it("drains the projects plane promptly on orgii-data-changed, without the 5-min fallback", async () => {
+    await engine.runSyncPass(); // consumes the start-up inbound pull
+    projectsClient.listOrgCollabState.mockClear();
+    bridge.drainOutbox.mockClear();
+    tasksClient.listCommentTasks.mockClear();
+
+    // Gate holds on an ordinary pass: no event, no inbound window elapsed.
+    await engine.runSyncPass();
+    expect(bridge.drainOutbox).not.toHaveBeenCalled();
+
+    // A local mutation emits orgii-data-changed → debounced pass drains the
+    // outbox now instead of waiting INBOUND_FALLBACK_INTERVAL_MS.
+    emitDataChanged();
+    expect(bridge.drainOutbox).not.toHaveBeenCalled(); // debounce coalesces
+    await vi.advanceTimersByTimeAsync(DATA_CHANGED_DEBOUNCE_MS);
+    expect(bridge.drainOutbox).toHaveBeenCalledTimes(1);
+    expect(projectsClient.listOrgCollabState).toHaveBeenCalledTimes(1);
+    // Narrow flag: the comment-task plane stays on the inbound fallback.
+    expect(tasksClient.listCommentTasks).not.toHaveBeenCalled();
+  });
+
+  it("bounds the remote-apply echo emission to one extra cheap pass", async () => {
+    // Production wiring: applyPulledState → notifyDataChanged emits the SAME
+    // orgii-data-changed event the engine subscribes to.
+    bridge.notifyDataChanged.mockImplementation(async () => {
+      emitDataChanged();
+      return undefined;
+    });
+    bridge.applyRemote.mockResolvedValue(1);
+    projectsClient.listOrgCollabState
+      .mockResolvedValueOnce({
+        serverTime: "2026-07-01T12:00:00.000Z",
+        projects: [
+          { id: "p-1", name: "P", version: 2, updatedByMemberId: "u-2" },
+        ],
+        workItems: [],
+      })
+      .mockResolvedValue({
+        serverTime: "2026-07-01T12:00:30.000Z",
+        projects: [],
+        workItems: [],
+      });
+
+    await engine.runSyncPass();
+    expect(bridge.notifyDataChanged).toHaveBeenCalledTimes(1);
+    expect(bridge.drainOutbox).toHaveBeenCalledTimes(1);
+
+    // The echo triggers exactly ONE follow-up projects pass; its empty delta
+    // + empty outbox apply nothing, so no further emission and no chain.
+    await vi.advanceTimersByTimeAsync(DATA_CHANGED_DEBOUNCE_MS);
+    expect(bridge.drainOutbox).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(10 * DATA_CHANGED_DEBOUNCE_MS);
+    expect(bridge.drainOutbox).toHaveBeenCalledTimes(2);
+    expect(bridge.notifyDataChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("removes the orgii-data-changed listener on stop (leak-free)", async () => {
+    expect(tauriEventListeners.get("orgii-data-changed")?.size).toBe(1);
+    engine.stop();
+    await Promise.resolve();
+    expect(tauriEventListeners.get("orgii-data-changed")?.size).toBe(0);
+    engine.start(store);
   });
 
   // --- Custom-endpoint schema gate (cloud-parity Phase C) -------------------
