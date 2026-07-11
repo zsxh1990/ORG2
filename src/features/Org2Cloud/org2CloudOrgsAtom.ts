@@ -64,6 +64,10 @@ org2CloudOrgsLoadedAtom.debugLabel = "org2CloudOrgsLoadedAtom";
 export const org2CloudRosterVersionAtom = atom<Record<string, number>>({});
 org2CloudRosterVersionAtom.debugLabel = "org2CloudRosterVersionAtom";
 
+/** Cloud org id currently selected in the sidebar workspace scope selector (null = a local scope). */
+export const sidebarActiveCloudOrgIdAtom = atom<string | null>(null);
+sidebarActiveCloudOrgIdAtom.debugLabel = "sidebarActiveCloudOrgIdAtom";
+
 /** Sidebar-selector value namespace so cloud org ids can never collide with
  * self-hosted org ids or the personal-org sentinel. */
 export const CLOUD_ORG_SELECTOR_PREFIX = "cloud:";

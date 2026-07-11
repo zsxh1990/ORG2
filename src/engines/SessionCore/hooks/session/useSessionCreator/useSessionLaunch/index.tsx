@@ -19,6 +19,7 @@ import {
   pendingSyntheticEventAtom,
 } from "@src/engines/SessionCore/core/atoms";
 import { SESSION_CREATOR_LAUNCH_MODE } from "@src/features/SessionCreator/types";
+import { autoTagLaunchedSessionToActiveCloudOrg } from "@src/features/TeamCollaboration/autoTagNewSession";
 import { createLogger } from "@src/hooks/logger";
 import { collectAdeContext } from "@src/services/context/collectors";
 import {
@@ -364,6 +365,13 @@ export function useSessionLaunch(
           result,
         })
       );
+      void autoTagLaunchedSessionToActiveCloudOrg({
+        sessionId: result.sessionId,
+        repoPath: effectiveSource?.repoPath ?? null,
+        launchOrgId: resolvedWorkItemContext?.orgId ?? null,
+      }).catch((error: unknown) => {
+        log.warn("Failed to auto-tag launched session to cloud org", error);
+      });
       if (selectedAgentOrgId) {
         void loadSidebarSessions({ forceRefresh: true }).catch(
           (error: unknown) => {

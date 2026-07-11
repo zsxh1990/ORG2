@@ -21,6 +21,7 @@ import {
   org2CloudOrgsAtom,
   org2CloudOrgsLoadedAtom,
   parseCloudOrgSelectorValue,
+  sidebarActiveCloudOrgIdAtom,
 } from "@src/features/Org2Cloud/org2CloudOrgsAtom";
 import ForkCheckoutPickerDialog from "@src/features/TeamCollaboration/components/ForkCheckoutPickerDialog";
 import MoveToOrgDialog from "@src/features/TeamCollaboration/components/MoveToOrgDialog";
@@ -412,6 +413,12 @@ export const WorkstationSidebarConnector: React.FC = () => {
     return cloudOrgs.find((org) => org.orgId === cloudOrgId) ?? null;
   }, [activeOrgId, cloudOrgs]);
   const activeCloudOrgId = activeCloudOrg?.orgId ?? null;
+
+  const setSidebarActiveCloudOrgId = useSetAtom(sidebarActiveCloudOrgIdAtom);
+  useEffect(() => {
+    setSidebarActiveCloudOrgId(activeCloudOrgId);
+    return () => setSidebarActiveCloudOrgId(null);
+  }, [activeCloudOrgId, setSidebarActiveCloudOrgId]);
 
   // Sessions explicitly tagged into the active cloud org (MoveToOrgDialog)
   // match the cloud scope even without a stamped orgId.
