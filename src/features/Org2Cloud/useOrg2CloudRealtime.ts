@@ -29,7 +29,7 @@
  * missed while disconnected.
  */
 import { useAtomValue, useSetAtom } from "jotai";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { createLogger } from "@src/hooks/logger";
 import { sessionsAtom } from "@src/store/session/sessionAtom/atoms";
@@ -126,6 +126,11 @@ export function useOrg2CloudRealtime(): void {
   }, [auth]);
 
   const connectionRef = useRef<Org2CloudRealtimeConnection | null>(null);
+  // Bumped whenever Slice A (re)creates the connection so the channel
+  // effects below re-run AFTER the socket exists — without this, an orgs
+  // list that hydrates before the connection leaves every channel unjoined
+  // (the effects would read a null ref once and never re-fire).
+  const [connectionEpoch, setConnectionEpoch] = useState(0);
 
   // --- Connection + Slice A (roster). Rebuilds on user / endpoint change. ---
   useEffect(() => {
@@ -135,6 +140,7 @@ export function useOrg2CloudRealtime(): void {
     }
     const connection = createOrg2CloudRealtimeConnection(current.accessToken);
     connectionRef.current = connection;
+    setConnectionEpoch((epoch) => epoch + 1);
 
     // Slice A: the signed-in user's OWN membership rows. Filtering by user_id
     // (not org_id) is what lets a REMOVED member still receive their own
@@ -243,6 +249,7 @@ export function useOrg2CloudRealtime(): void {
     orgIdsKey,
     userId,
     endpointUrl,
+    connectionEpoch,
     bumpRosterVersion,
     bumpRemoteSessionsVersion,
   ]);
@@ -348,6 +355,7 @@ export function useOrg2CloudRealtime(): void {
     orgIdsKey,
     userId,
     endpointUrl,
+    connectionEpoch,
     buildPayload,
     setPresence,
     setCommentsSignal,
