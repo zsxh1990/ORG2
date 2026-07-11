@@ -1,12 +1,4 @@
-/**
- * ORG2 Cloud org-level presence (Tier 1: "who is online / what session are
- * they viewing"). Fed exclusively by useOrg2CloudRealtime's presence channels
- * (`presence:org:<orgId>` — Supabase Realtime Presence, ephemeral, never
- * touches Postgres). Consumers render viewer avatars on Team-session rows.
- *
- * NOT persisted: presence is live-socket state; a reload rebuilds it from the
- * channel's sync snapshot.
- */
+/** ORG2 Cloud org-level presence state (who is online / viewing which session), fed by useOrg2CloudRealtime. */
 import { atom } from "jotai";
 
 import { getSessionForkedFrom } from "@src/features/TeamCollaboration/forkSession";
@@ -17,10 +9,7 @@ import { parseCloudOrgSelectorValue } from "./org2CloudOrgsAtom";
 export interface Org2CloudPresenceEntry {
   userId: string;
   displayName: string;
-  /**
-   * Bare (owner-side) session id the user is currently viewing in THIS org,
-   * or null when they are online but not looking at an org session.
-   */
+  /** Bare (owner-side) session id being viewed in this org, or null. */
   viewingSessionId: string | null;
 }
 
@@ -44,11 +33,7 @@ export function viewersForSession(
   );
 }
 
-/**
- * Map a LOCAL session to the cloud session identity it represents (for
- * presence "viewing" semantics): replay imports view their source; forks and
- * org-stamped sessions view themselves. Null ⇒ not an org session.
- */
+/** Map a local session to the cloud session identity it views (replay imports view their source); null ⇒ not an org session. */
 export function resolveCloudSessionRef(
   session: Session
 ): { orgId: string; bareSessionId: string } | null {

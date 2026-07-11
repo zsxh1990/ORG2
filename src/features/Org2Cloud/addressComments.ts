@@ -1,42 +1,16 @@
-/**
- * "Address comments" (处理评论) — batch agent follow-up over every
- * unresolved comment thread of the CURRENT session, run IN PLACE as one
- * normal agent round (design decision 2026-07-11):
- *
- *   collect unresolved threads (grouped under their anchored rounds)
- *     → one briefing turn via SessionService.sendMessage on the OPEN
- *       writable session (inherits its model/account — no fork, no
- *       checkout picker, runner's key never leaves the machine)
- *     → the agent addresses each and ENDS the turn with one
- *       `### REPLY <commentId>` section per thread
- *     → we parse those sections post-turn and fan them out as individual
- *       comment replies through the gated RPC + realtime broadcast.
- *
- * Structured-output-parsed-post-turn (not a callable tool) is deliberate:
- * per-turn tool injection would require a Rust Tool + registration +
- * ActionBridge round-trip (see exploration 2026-07-11); this path is pure,
- * testable, and mirrors how the per-comment task runner already harvests
- * its report. Replies do not auto-resolve — resolve stays human-only.
- */
+/** "Address comments": briefing + reply-parsing helpers for the batch in-place agent round over unresolved threads. */
 import type { CloudSessionComment } from "./org2CloudCommentsClient";
 
-/** Server-side comment body cap (0014). */
+/** Server-side comment body cap. */
 const REPLY_MAX_CHARS = 4000;
-/** Per-thread body excerpt cap inside the briefing. */
 const BRIEFING_ITEM_MAX_CHARS = 1200;
-/** Upper bound on threads per batch (briefing size discipline). */
 export const ADDRESS_MAX_THREADS = 30;
 
 export interface AddressableThread {
-  /** Thread head comment id — the REPLY section key. */
   headId: string;
   headAuthor: string;
   headBody: string;
   replies: Array<{ author: string; body: string }>;
-  /**
-   * Excerpt of the anchored user message ("round" context), when the head
-   * is turn-anchored and the event is present locally.
-   */
   anchorExcerpt?: string;
 }
 
@@ -74,10 +48,7 @@ export interface AddressCommentsBriefing {
   displayText: string;
 }
 
-/**
- * One briefing turn covering every unresolved thread. The REPLY-section
- * contract at the end is what `parseAddressReplies` consumes.
- */
+/** One briefing turn covering every unresolved thread; ends with the REPLY-section contract. */
 export function buildAddressCommentsBriefing(
   threads: readonly AddressableThread[]
 ): AddressCommentsBriefing {
@@ -114,12 +85,7 @@ export function buildAddressCommentsBriefing(
   return { content, displayText };
 }
 
-/**
- * Extract `### REPLY <id>` sections from the final assistant message.
- * Unknown ids are dropped; bodies are clipped to the server cap. Returns
- * [] when the agent ignored the contract (caller falls back to a single
- * summary reply on the first thread).
- */
+/** Extract `### REPLY <id>` sections from the final assistant message. */
 export function parseAddressReplies(
   text: string,
   validHeadIds: ReadonlySet<string>

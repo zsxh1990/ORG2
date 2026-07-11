@@ -590,8 +590,6 @@ const CommentThreadList: React.FC<CommentThreadListProps> = ({
 
   return (
     <div className="flex flex-col gap-2">
-      {/* Batch follow-up: one in-place agent round addressing every
-          unresolved thread, replying per-comment (design 2026-07-11). */}
       {(addressAll !== null || addressRunActive) && (
         <button
           type="button"

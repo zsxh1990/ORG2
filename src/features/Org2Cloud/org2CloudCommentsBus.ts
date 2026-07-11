@@ -1,21 +1,4 @@
-/**
- * Realtime nudge bus for the session-comments plane (comments + agent
- * tasks). Rides the per-org presence channel's Broadcast lane — ephemeral
- * id-only frames, never content:
- *
- *   sender: any client whose comment/task RPC succeeded
- *     → broadcast "comments-changed" {sessionId}
- *   receiver: useOrg2CloudRealtime bumps `org2CloudCommentsSignalAtom`
- *     → any mounted comments surface for that (orgId, sessionId) force-
- *       refetches through the gated RPC (authoritative read).
- *
- * This removes every cross-client staleness gap in the plane WITHOUT
- * exposing the tables to Realtime (cloud_comment_tasks carries the lease
- * token; comments respect the access ladder only through the RPCs) and
- * WITHOUT any polling. The org_change_signals → engine pull path remains
- * as the server-side fallback for changes no client broadcast (GDPR
- * erasure, lease expiry).
- */
+/** Realtime nudge bus for the session-comments plane: id-only broadcast frames that trigger RPC refetches. */
 import { atom } from "jotai";
 
 import { createLogger } from "@src/hooks/logger";
@@ -49,11 +32,7 @@ export function registerCommentsBroadcaster(
   };
 }
 
-/**
- * Nudge every other org member that a session's comments/tasks changed.
- * Fire-and-forget: local UI already updated optimistically; peers without
- * the channel (offline) converge via the engine's fallback pull.
- */
+/** Fire-and-forget nudge to other org members that a session's comments/tasks changed. */
 export function broadcastCommentsChanged(
   orgId: string,
   sessionId: string

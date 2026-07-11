@@ -68,18 +68,11 @@ export interface Org2CloudPresenceOptions {
   readonly key: string;
   /** Initial tracked payload (displayName, viewingSessionId, …). */
   readonly payload: Record<string, unknown>;
-  /**
-   * Fired with the FULL channel presence state on every roster change
-   * (sync/join/leave collapse into one snapshot callback).
-   */
+  /** Fired with the full channel presence state on every roster change. */
   readonly onSync: (
     state: Record<string, Array<Record<string, unknown>>>
   ) => void;
-  /**
-   * Fired for every broadcast frame on this channel (any event name).
-   * Broadcasts are ephemeral peer-to-peer nudges (e.g. "comments changed
-   * on session X — refetch"); payloads carry ids only, never content.
-   */
+  /** Fired for every broadcast frame on this channel (any event name). */
   readonly onBroadcast?: (
     event: string,
     payload: Record<string, unknown>
@@ -98,11 +91,7 @@ export interface Org2CloudPresenceHandle {
 export interface Org2CloudRealtimeConnection {
   /** Open a channel subscribed to one table's changes. */
   subscribe(options: Org2CloudSubscribeOptions): () => void;
-  /**
-   * Join a Presence channel (ephemeral who-is-here state; never touches
-   * Postgres). Payload updates are event-driven — no client-side timers,
-   * heartbeats ride the existing socket.
-   */
+  /** Join a Presence channel (ephemeral who-is-here state; never touches Postgres). */
   joinPresence(options: Org2CloudPresenceOptions): Org2CloudPresenceHandle;
   /** Push a refreshed access token to the live socket (RLS re-auth). */
   setAuth(accessToken: string): void;

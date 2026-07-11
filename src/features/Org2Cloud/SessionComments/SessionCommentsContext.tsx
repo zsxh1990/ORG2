@@ -476,7 +476,6 @@ export const SessionCommentsProvider: React.FC<
         // server-side — v1: one TTL-bypassing refetch beats reconstructing
         // the row locally (tasks are wholesale-replaced per fetch).
         refresh();
-        // Peers with this thread open stream the terminal state + report.
         if (target) broadcastCommentsChanged(target.orgId, target.sessionId);
       }
     },
@@ -551,15 +550,14 @@ export const SessionCommentsProvider: React.FC<
     [target, withFreshToken, refresh]
   );
 
-  // --- Address comments (batch in-place follow-up) -----------------------
+  // --- Address comments (batch in-place follow-up) ---
   const [addressRunActive, setAddressRunActive] = useState(false);
   const addressableThreads = useMemo(
     () => collectAddressableThreads(comments),
     [comments]
   );
   const unresolvedThreadCount = addressableThreads.length;
-  // In-place runs need a WRITABLE local session: imported replays are
-  // read-only (the future "Fork & address" variant covers those).
+  // Imported replays are read-only, so in-place runs are excluded for them.
   const canAddressInPlace = Boolean(
     session && !session.importedFrom && target && unresolvedThreadCount > 0
   );
@@ -572,7 +570,6 @@ export const SessionCommentsProvider: React.FC<
     if (!target || !session || addressRunActive) return;
     const localSessionId = session.session_id;
     const threads = collectAddressableThreads(comments).map((thread) => {
-      // Round context: the anchored user message's text, when present.
       const head = comments.find((candidate) => candidate.id === thread.headId);
       const anchorEvent = head?.eventId
         ? eventsRef.current?.find((event) => event.id === head.eventId)
@@ -590,8 +587,6 @@ export const SessionCommentsProvider: React.FC<
         content: briefing.content,
         displayText: briefing.displayText,
       });
-      // Wait for the round to end (same terminal semantics as the task
-      // runner; bounded so an abandoned run can't spin forever).
       const deadline = Date.now() + 15 * 60_000;
       for (;;) {
         await new Promise((resolve) => setTimeout(resolve, 4000));
@@ -608,8 +603,7 @@ export const SessionCommentsProvider: React.FC<
       const validIds = new Set(threads.map((thread) => thread.headId));
       let replies = parseAddressReplies(summary, validIds);
       if (replies.length === 0 && summary.length > 0) {
-        // Contract ignored: degrade to one summary reply on the first
-        // thread rather than dropping the work on the floor.
+        // Contract ignored: degrade to one summary reply on the first thread.
         replies = [
           { commentId: threads[0].headId, body: summary.slice(0, 4000) },
         ];

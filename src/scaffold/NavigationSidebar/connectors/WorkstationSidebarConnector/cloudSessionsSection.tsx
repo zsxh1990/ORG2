@@ -440,9 +440,7 @@ export function useCloudSessionsSection({
             <Bot size={11} strokeWidth={2} />
           </span>
         ) : undefined;
-      // Live viewers (Tier-1 presence): tiny initials dots for OTHER org
-      // members currently viewing this session. Ephemeral socket state —
-      // renders whatever the presence atom holds, no fetches.
+      // Live viewers: other org members currently viewing this session.
       const viewers = viewersForSession(
         presenceMap,
         row.orgId,
@@ -492,10 +490,7 @@ export function useCloudSessionsSection({
             {activeTasksChip}
           </span>
         ) : undefined;
-      // Fork provenance is shown by the GitFork `icon` below — strip the
-      // fork glyph(s) baked into pushed titles (single "⑂ " from the fork
-      // namer, stacked "⑂ ⑂ " from pre-fix fork-of-fork names), or the row
-      // reads "⑂ ⑂ <title>".
+      // Strip fork glyph(s) baked into pushed titles; the GitFork icon carries provenance.
       const displayTitle = row.title.replace(/^(?:⑂\s*)+/u, "");
       const item: NavigationMenuItem = {
         id: itemId,
@@ -683,8 +678,7 @@ export function useCloudSessionsSection({
     [onMemberFilterChange]
   );
 
-  // Rows the viewer removed via the row's "…" menu. Removal is otherwise
-  // permanent (localStorage, no management UI) — this is the way back.
+  // Rows the viewer hid via the row menu; this dropdown entry is the only way back.
   const hiddenCountForOrg = useMemo(() => {
     if (!orgId) return 0;
     let count = 0;
@@ -748,8 +742,6 @@ export function useCloudSessionsSection({
                 ...memberOptions,
               ].map((option) => {
                 const active = memberFilter === option.userId;
-                // Live presence: online dot + "viewing: <session>" line so
-                // the panel doubles as a who-is-working-on-what roster.
                 const presenceEntry = option.userId
                   ? (orgId ? presenceMap[orgId] : undefined)?.[option.userId]
                   : undefined;

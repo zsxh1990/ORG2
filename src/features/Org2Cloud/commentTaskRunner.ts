@@ -537,7 +537,6 @@ export async function runCommentTask(
     // The fencing credential stays in THIS call scope (0002 invariant 1):
     // never stored, never logged, never surfaced through progress/outcomes.
     leaseToken = claim.leaseToken;
-    // Peers with the thread open stream the open→claimed flip.
     broadcastCommentsChanged(orgId, task.sessionId);
   } catch (error) {
     if (isOrg2TaskErrorCode(error, "ORG2_CONFLICT")) {
@@ -720,7 +719,6 @@ export async function runCommentTask(
       leaseToken,
       forkSessionId
     );
-    // claimed→running flip streams to open threads.
     broadcastCommentsChanged(orgId, task.sessionId);
   } catch (error) {
     if (isOrg2TaskErrorCode(error, "ORG2_CONFLICT")) {

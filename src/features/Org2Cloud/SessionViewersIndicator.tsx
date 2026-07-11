@@ -1,10 +1,4 @@
-/**
- * Live-viewer avatars for the OPEN session, rendered in the ChatHistory
- * pagination toolbar (right of the round selector). Self-contained: reads
- * the presence atom + session store itself so the host toolbar stays
- * presentational. Renders nothing when the active session is not a cloud
- * session or nobody else is viewing it.
- */
+/** Live-viewer avatars for the open session, rendered in the ChatHistory pagination toolbar. */
 import { useAtomValue } from "jotai";
 import React, { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -46,7 +40,6 @@ const SessionViewersIndicator: React.FC = () => {
 
   if (viewers.length === 0) return null;
 
-  // Hover reveals the complete roster (the stack itself truncates at 3).
   const fullRoster = viewers
     .map((viewer) =>
       t("cloud.sidebar.viewerTooltip", { name: viewer.displayName })

@@ -126,10 +126,7 @@ export function useOrg2CloudRealtime(): void {
   }, [auth]);
 
   const connectionRef = useRef<Org2CloudRealtimeConnection | null>(null);
-  // Bumped whenever Slice A (re)creates the connection so the channel
-  // effects below re-run AFTER the socket exists — without this, an orgs
-  // list that hydrates before the connection leaves every channel unjoined
-  // (the effects would read a null ref once and never re-fire).
+  // Bumped when Slice A (re)creates the connection so the channel effects re-run after the socket exists.
   const [connectionEpoch, setConnectionEpoch] = useState(0);
 
   // --- Connection + Slice A (roster). Rebuilds on user / endpoint change. ---
@@ -254,19 +251,13 @@ export function useOrg2CloudRealtime(): void {
     bumpRemoteSessionsVersion,
   ]);
 
-  // --- Slice C: org-level presence (Tier 1 — who is viewing what). One
-  // Presence channel per org; the tracked payload updates only on
-  // viewing-session / visibility change (event-driven, no timers — the
-  // heartbeat rides the existing socket).
+  // --- Slice C: org-level presence (who is viewing what), one channel per org.
   const setPresence = useSetAtom(org2CloudPresenceAtom);
   const setCommentsSignal = useSetAtom(org2CloudCommentsSignalAtom);
   const activeSessionId = useAtomValue(workstationActiveSessionIdAtom) ?? "";
   const sessions = useAtomValue(sessionsAtom) as Session[];
   const displayName = auth?.profile?.displayName ?? "";
 
-  // What cloud session (org + bare id) the active LOCAL session maps to:
-  // replay imports view their source; own org-stamped sessions and forks
-  // view themselves. Null ⇒ not looking at any org session.
   const viewing = useMemo(() => {
     if (!activeSessionId) return null;
     const session = sessions.find(
@@ -302,9 +293,6 @@ export function useOrg2CloudRealtime(): void {
         scope: `org:${orgId}`,
         key: userId,
         payload: buildPayload(orgId),
-        // Comments-plane nudges (see org2CloudCommentsBus): bump the
-        // per-session signal so mounted comment surfaces force-refetch,
-        // and refresh the listing so unresolved/task badges track live.
         onBroadcast: (event, payload) => {
           if (event !== COMMENTS_CHANGED_EVENT) return;
           const sessionId = payload.sessionId;
