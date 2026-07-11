@@ -505,7 +505,9 @@
       "notPublished": "The owner hasn't published this session yet",
       "metadataOnly": "The owner shares this session's metadata only — replay isn't available",
       "showHidden": "Show hidden sessions ({{count}})",
-      "viewerTooltip": "{{name}} is viewing this session"
+      "viewerTooltip": "{{name}} is viewing this session",
+      "viewerOverflow": "and {{count}} more viewers",
+      "memberViewing": "viewing: {{title}}"
     },
     "sync": {
       "quotaExceededToast": "ORG2 Cloud sync paused: this org's plan quota is exceeded",

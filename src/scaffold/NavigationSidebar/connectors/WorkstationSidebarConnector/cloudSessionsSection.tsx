@@ -449,6 +449,7 @@ export function useCloudSessionsSection({
         bareSessionId,
         selfUserId
       );
+      const overflowViewers = viewers.slice(3);
       const viewerChips =
         viewers.length > 0 ? (
           <span className="inline-flex items-center -space-x-1">
@@ -467,6 +468,19 @@ export function useCloudSessionsSection({
                 {(viewer.displayName || "?").slice(0, 1).toUpperCase()}
               </span>
             ))}
+            {overflowViewers.length > 0 && (
+              <span
+                data-testid="session-viewer-overflow"
+                title={`${t("cloud.sidebar.viewerOverflow", {
+                  count: overflowViewers.length,
+                })}\n${overflowViewers
+                  .map((viewer) => viewer.displayName)
+                  .join(", ")}`}
+                className="inline-flex h-[14px] min-w-[14px] items-center justify-center rounded-full bg-fill-3 px-0.5 text-[8px] font-semibold leading-none text-text-2 ring-1 ring-bg-1"
+              >
+                +{overflowViewers.length}
+              </span>
+            )}
           </span>
         ) : undefined;
       const trailingElement =
@@ -734,6 +748,21 @@ export function useCloudSessionsSection({
                 ...memberOptions,
               ].map((option) => {
                 const active = memberFilter === option.userId;
+                // Live presence: online dot + "viewing: <session>" line so
+                // the panel doubles as a who-is-working-on-what roster.
+                const presenceEntry = option.userId
+                  ? (orgId ? presenceMap[orgId] : undefined)?.[option.userId]
+                  : undefined;
+                const viewingRow = presenceEntry?.viewingSessionId
+                  ? rows.find(
+                      (row) =>
+                        cloudSessionIdFromRowId(row.id) ===
+                        presenceEntry.viewingSessionId
+                    )
+                  : undefined;
+                const viewingTitle = viewingRow
+                  ? viewingRow.title.replace(/^(?:⑂\s*)+/u, "")
+                  : undefined;
                 return (
                   // DropdownItem carries the option semantics itself
                   // (role="option" + aria-selected + selected check).
@@ -742,10 +771,27 @@ export function useCloudSessionsSection({
                     selected={active}
                     onClick={() => handleMemberSelect(option.userId)}
                   >
-                    <span className="min-w-0 truncate">
-                      {option.userId === null
-                        ? t("cloud.sidebar.everyone")
-                        : option.displayName}
+                    <span className="flex min-w-0 flex-col">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        {presenceEntry && (
+                          <span
+                            data-testid="member-online-dot"
+                            className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-success-6"
+                          />
+                        )}
+                        <span className="min-w-0 truncate">
+                          {option.userId === null
+                            ? t("cloud.sidebar.everyone")
+                            : option.displayName}
+                        </span>
+                      </span>
+                      {viewingTitle && (
+                        <span className="min-w-0 truncate pl-3 text-[10px] text-text-3">
+                          {t("cloud.sidebar.memberViewing", {
+                            title: viewingTitle,
+                          })}
+                        </span>
+                      )}
                     </span>
                   </DropdownItem>
                 );

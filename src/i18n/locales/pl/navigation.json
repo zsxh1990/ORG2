@@ -477,7 +477,9 @@
       "notPublished": "Właściciel nie opublikował jeszcze tej sesji",
       "metadataOnly": "Właściciel udostępnia tylko metadane tej sesji — odtwarzanie jest niedostępne",
       "showHidden": "Pokaż ukryte sesje ({{count}})",
-      "viewerTooltip": "{{name}} przegląda tę sesję"
+      "viewerTooltip": "{{name}} przegląda tę sesję",
+      "viewerOverflow": "i jeszcze {{count}} oglądających",
+      "memberViewing": "ogląda: {{title}}"
     },
     "sync": {
       "quotaExceededToast": "ORG2 Cloud sync paused: this org's plan quota is exceeded",

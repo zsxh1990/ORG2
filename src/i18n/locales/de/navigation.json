@@ -479,7 +479,9 @@
       "notPublished": "Der Besitzer hat diese Session noch nicht veröffentlicht",
       "metadataOnly": "Der Besitzer teilt nur die Metadaten dieser Sitzung — Replay ist nicht verfügbar",
       "showHidden": "Ausgeblendete Sitzungen anzeigen ({{count}})",
-      "viewerTooltip": "{{name}} sieht sich diese Sitzung an"
+      "viewerTooltip": "{{name}} sieht sich diese Sitzung an",
+      "viewerOverflow": "und {{count}} weitere Betrachter",
+      "memberViewing": "sieht an: {{title}}"
     },
     "sync": {
       "quotaExceededToast": "ORG2 Cloud-Sync pausiert: das Plan-Kontingent dieser Organisation ist erschöpft",

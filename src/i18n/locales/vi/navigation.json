@@ -477,7 +477,9 @@
       "notPublished": "Chủ sở hữu chưa công bố phiên này",
       "metadataOnly": "Chủ sở hữu chỉ chia sẻ siêu dữ liệu của phiên này — không thể phát lại",
       "showHidden": "Hiện các phiên đã ẩn ({{count}})",
-      "viewerTooltip": "{{name}} đang xem phiên này"
+      "viewerTooltip": "{{name}} đang xem phiên này",
+      "viewerOverflow": "và {{count}} người khác đang xem",
+      "memberViewing": "đang xem: {{title}}"
     },
     "sync": {
       "quotaExceededToast": "Đồng bộ ORG2 Cloud tạm dừng: tổ chức này đã vượt hạn mức của gói",

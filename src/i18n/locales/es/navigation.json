@@ -479,7 +479,9 @@
       "notPublished": "El propietario aún no ha publicado esta sesión",
       "metadataOnly": "El propietario solo comparte los metadatos de esta sesión; la reproducción no está disponible",
       "showHidden": "Mostrar sesiones ocultas ({{count}})",
-      "viewerTooltip": "{{name}} está viendo esta sesión"
+      "viewerTooltip": "{{name}} está viendo esta sesión",
+      "viewerOverflow": "y {{count}} espectadores más",
+      "memberViewing": "viendo: {{title}}"
     },
     "sync": {
       "quotaExceededToast": "Sincronización de ORG2 Cloud en pausa: se superó la cuota del plan de esta organización",

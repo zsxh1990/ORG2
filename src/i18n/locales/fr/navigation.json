@@ -479,7 +479,9 @@
       "notPublished": "Le propriétaire n'a pas encore publié cette session",
       "metadataOnly": "Le propriétaire ne partage que les métadonnées de cette session — la relecture n'est pas disponible",
       "showHidden": "Afficher les sessions masquées ({{count}})",
-      "viewerTooltip": "{{name}} consulte cette session"
+      "viewerTooltip": "{{name}} consulte cette session",
+      "viewerOverflow": "et {{count}} autres spectateurs",
+      "memberViewing": "regarde : {{title}}"
     },
     "sync": {
       "quotaExceededToast": "Synchro ORG2 Cloud en pause : le quota du forfait de cette organisation est dépassé",

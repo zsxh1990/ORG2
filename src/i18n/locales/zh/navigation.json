@@ -574,7 +574,9 @@
       "notPublished": "所有者尚未发布此会话",
       "metadataOnly": "所有者仅共享此会话的元数据，暂不可回放",
       "showHidden": "显示已隐藏的会话（{{count}}）",
-      "viewerTooltip": "{{name}} 正在看这个会话"
+      "viewerTooltip": "{{name}} 正在看这个会话",
+      "viewerOverflow": "还有 {{count}} 人正在看",
+      "memberViewing": "正在看：{{title}}"
     },
     "sync": {
       "quotaExceededToast": "ORG2 云同步已暂停：该组织的套餐配额已用尽",
