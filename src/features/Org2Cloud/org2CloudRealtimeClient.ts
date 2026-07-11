@@ -75,11 +75,22 @@ export interface Org2CloudPresenceOptions {
   readonly onSync: (
     state: Record<string, Array<Record<string, unknown>>>
   ) => void;
+  /**
+   * Fired for every broadcast frame on this channel (any event name).
+   * Broadcasts are ephemeral peer-to-peer nudges (e.g. "comments changed
+   * on session X — refetch"); payloads carry ids only, never content.
+   */
+  readonly onBroadcast?: (
+    event: string,
+    payload: Record<string, unknown>
+  ) => void;
 }
 
 export interface Org2CloudPresenceHandle {
   /** Re-track with a new payload (e.g. viewing-session change). */
   update(payload: Record<string, unknown>): void;
+  /** Fire-and-forget broadcast to every other peer on this channel. */
+  send(event: string, payload: Record<string, unknown>): void;
   /** Untrack + leave the channel. */
   leave(): void;
 }
@@ -167,8 +178,14 @@ export function createOrg2CloudRealtimeConnection(
   const joinPresence = (
     options: Org2CloudPresenceOptions
   ): Org2CloudPresenceHandle => {
-    if (disposed) return { update: () => undefined, leave: () => undefined };
-    const { scope, key, payload, onSync } = options;
+    if (disposed) {
+      return {
+        update: () => undefined,
+        send: () => undefined,
+        leave: () => undefined,
+      };
+    }
+    const { scope, key, payload, onSync, onBroadcast } = options;
     const channel = client.channel(`presence:${scope}`, {
       config: { presence: { key } },
     });
@@ -187,6 +204,21 @@ export function createOrg2CloudRealtimeConnection(
       }
     };
     channel.on("presence", { event: "sync" }, emit);
+    if (onBroadcast) {
+      channel.on("broadcast", { event: "*" }, (frame) => {
+        try {
+          onBroadcast(
+            String((frame as { event?: unknown }).event ?? ""),
+            ((frame as { payload?: unknown }).payload ?? {}) as Record<
+              string,
+              unknown
+            >
+          );
+        } catch (error) {
+          log.warn(`broadcast handler threw for ${scope}:`, error);
+        }
+      });
+    }
     channel.subscribe((status) => {
       if (status === "SUBSCRIBED") {
         tracked = true;
@@ -200,6 +232,9 @@ export function createOrg2CloudRealtimeConnection(
       update: (nextPayload) => {
         latestPayload = nextPayload;
         if (tracked) void channel.track(nextPayload);
+      },
+      send: (event, sendPayload) => {
+        void channel.send({ type: "broadcast", event, payload: sendPayload });
       },
       leave: () => {
         channels.delete(channel);

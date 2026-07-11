@@ -33,6 +33,11 @@ import {
 } from "./org2CloudCommentTasksAtom";
 import type { CloudCommentTask } from "./org2CloudCommentTasksClient";
 import {
+  broadcastCommentsChanged,
+  commentsSignalKey,
+  org2CloudCommentsSignalAtom,
+} from "./org2CloudCommentsBus";
+import {
   type CloudSessionComment,
   addSessionComment,
   deleteSessionComment,
@@ -579,6 +584,23 @@ export function useSessionComments(
     void fetchComments(orgId, sessionId, { force: true });
   }, [orgId, sessionId, signedIn, fetchComments]);
 
+  // --- Realtime nudge (comments bus): a peer's comment/task mutation
+  // broadcast bumps this counter — force-refetch immediately so the open
+  // thread streams. Event-driven only; no timer.
+  const commentsSignal = useAtomValue(org2CloudCommentsSignalAtom);
+  const signalVersion =
+    orgId && sessionId
+      ? (commentsSignal[commentsSignalKey(orgId, sessionId)] ?? 0)
+      : 0;
+  const lastSignalRef = useRef(0);
+  useEffect(() => {
+    if (!orgId || !sessionId || !signedIn) return;
+    if (signalVersion === lastSignalRef.current) return;
+    lastSignalRef.current = signalVersion;
+    if (signalVersion === 0) return;
+    void fetchComments(orgId, sessionId, { force: true });
+  }, [orgId, sessionId, signedIn, signalVersion, fetchComments]);
+
   /** Apply a pure comments transform to the current entry. */
   const patchEntry = useCallback(
     (
@@ -619,6 +641,7 @@ export function useSessionComments(
       });
       // The RPC returns the row in listing shape — insert without a refetch.
       patchEntry(key, (comments) => insertComment(comments, comment));
+      broadcastCommentsChanged(orgId, sessionId);
       return comment;
     },
     [orgId, sessionId, key, withFreshToken, patchEntry]
@@ -637,8 +660,9 @@ export function useSessionComments(
       patchEntry(key, (comments) =>
         patchComment(comments, commentId, { body, editedAt })
       );
+      if (sessionId) broadcastCommentsChanged(orgId, sessionId);
     },
-    [orgId, key, withFreshToken, patchEntry]
+    [orgId, sessionId, key, withFreshToken, patchEntry]
   );
 
   const deleteComment = useCallback(
@@ -653,8 +677,9 @@ export function useSessionComments(
           body: "",
         })
       );
+      if (sessionId) broadcastCommentsChanged(orgId, sessionId);
     },
-    [orgId, key, withFreshToken, patchEntry]
+    [orgId, sessionId, key, withFreshToken, patchEntry]
   );
 
   const resolveComment = useCallback(
@@ -667,8 +692,9 @@ export function useSessionComments(
           resolvedAt: resolved ? new Date().toISOString() : undefined,
         })
       );
+      if (sessionId) broadcastCommentsChanged(orgId, sessionId);
     },
-    [orgId, key, withFreshToken, patchEntry]
+    [orgId, sessionId, key, withFreshToken, patchEntry]
   );
 
   const entryTasks = entry.tasks;

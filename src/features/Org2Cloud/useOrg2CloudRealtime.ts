@@ -38,6 +38,12 @@ import { workstationActiveSessionIdAtom } from "@src/store/session/viewAtom";
 
 import { org2CloudAuthAtom } from "./org2CloudAuthAtom";
 import {
+  COMMENTS_CHANGED_EVENT,
+  commentsSignalKey,
+  org2CloudCommentsSignalAtom,
+  registerCommentsBroadcaster,
+} from "./org2CloudCommentsBus";
+import {
   org2CloudOrgsAtom,
   org2CloudRosterVersionAtom,
   useRefetchOrg2CloudOrgs,
@@ -246,6 +252,7 @@ export function useOrg2CloudRealtime(): void {
   // viewing-session / visibility change (event-driven, no timers — the
   // heartbeat rides the existing socket).
   const setPresence = useSetAtom(org2CloudPresenceAtom);
+  const setCommentsSignal = useSetAtom(org2CloudCommentsSignalAtom);
   const activeSessionId = useAtomValue(workstationActiveSessionIdAtom) ?? "";
   const sessions = useAtomValue(sessionsAtom) as Session[];
   const displayName = auth?.profile?.displayName ?? "";
@@ -281,12 +288,26 @@ export function useOrg2CloudRealtime(): void {
     const connection = connectionRef.current;
     if (!connection || !userId) return undefined;
     const handles = presenceHandlesRef.current;
+    const unregisters: Array<() => void> = [];
     for (const org of cloudOrgs) {
       const orgId = org.orgId;
       const handle = connection.joinPresence({
         scope: `org:${orgId}`,
         key: userId,
         payload: buildPayload(orgId),
+        // Comments-plane nudges (see org2CloudCommentsBus): bump the
+        // per-session signal so mounted comment surfaces force-refetch,
+        // and refresh the listing so unresolved/task badges track live.
+        onBroadcast: (event, payload) => {
+          if (event !== COMMENTS_CHANGED_EVENT) return;
+          const sessionId = payload.sessionId;
+          if (typeof sessionId !== "string" || !sessionId) return;
+          setCommentsSignal((current) => {
+            const key = commentsSignalKey(orgId, sessionId);
+            return { ...current, [key]: (current[key] ?? 0) + 1 };
+          });
+          bumpRemoteSessionsVersion(orgId);
+        },
         onSync: (state) => {
           const byUser: Record<string, Org2CloudPresenceEntry> = {};
           for (const [presenceKey, metas] of Object.entries(state)) {
@@ -304,8 +325,13 @@ export function useOrg2CloudRealtime(): void {
         },
       });
       handles.set(orgId, handle);
+      const unregister = registerCommentsBroadcaster(orgId, (event, payload) =>
+        handle.send(event, payload)
+      );
+      unregisters.push(unregister);
     }
     return () => {
+      for (const unregister of unregisters.splice(0)) unregister();
       for (const [orgId, handle] of handles) {
         handle.leave();
         setPresence((current) => {
@@ -318,7 +344,15 @@ export function useOrg2CloudRealtime(): void {
     };
     // Same lifetime contract as Slice B (connection identity via Slice A).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orgIdsKey, userId, endpointUrl, buildPayload, setPresence]);
+  }, [
+    orgIdsKey,
+    userId,
+    endpointUrl,
+    buildPayload,
+    setPresence,
+    setCommentsSignal,
+    bumpRemoteSessionsVersion,
+  ]);
 
   // Re-track on viewing-session and window-visibility changes only.
   useEffect(() => {

@@ -68,6 +68,7 @@ import {
   resetCommentTaskAttempts,
 } from "../org2CloudCommentTasksClient";
 import type { CloudCommentTask } from "../org2CloudCommentTasksClient";
+import { broadcastCommentsChanged } from "../org2CloudCommentsBus";
 import type { CloudSessionComment } from "../org2CloudCommentsClient";
 import { org2CloudOrgsAtom } from "../org2CloudOrgsAtom";
 import { org2CloudRemoteSessionsAtom } from "../org2CloudRemoteSessionsAtom";
@@ -459,6 +460,8 @@ export const SessionCommentsProvider: React.FC<
         // server-side — v1: one TTL-bypassing refetch beats reconstructing
         // the row locally (tasks are wholesale-replaced per fetch).
         refresh();
+        // Peers with this thread open stream the terminal state + report.
+        if (target) broadcastCommentsChanged(target.orgId, target.sessionId);
       }
     },
     [target, baseRunnerDeps, insertLocalComment, refresh]
@@ -505,6 +508,7 @@ export const SessionCommentsProvider: React.FC<
       // Tasks are wholesale-replaced per fetch (no optimistic task adds —
       // design §4): surface the new row through one forced refetch.
       refresh();
+      broadcastCommentsChanged(target.orgId, target.sessionId);
     },
     [target, withFreshToken, refresh]
   );
@@ -515,6 +519,7 @@ export const SessionCommentsProvider: React.FC<
       const accessToken = await withFreshToken();
       await reopenCommentTask(accessToken, target.orgId, taskId);
       refresh();
+      broadcastCommentsChanged(target.orgId, target.sessionId);
     },
     [target, withFreshToken, refresh]
   );
@@ -525,6 +530,7 @@ export const SessionCommentsProvider: React.FC<
       const accessToken = await withFreshToken();
       await resetCommentTaskAttempts(accessToken, target.orgId, taskId);
       refresh();
+      broadcastCommentsChanged(target.orgId, target.sessionId);
     },
     [target, withFreshToken, refresh]
   );

@@ -85,6 +85,7 @@ import {
   startCommentTask,
 } from "./org2CloudCommentTasksClient";
 import type { CloudCommentTask } from "./org2CloudCommentTasksClient";
+import { broadcastCommentsChanged } from "./org2CloudCommentsBus";
 import type { CloudSessionComment } from "./org2CloudCommentsClient";
 import { isOrg2SyncErrorCode, listOrgSessions } from "./org2CloudSyncClient";
 import type { CloudOrgSessions } from "./org2CloudSyncClient";
@@ -536,6 +537,8 @@ export async function runCommentTask(
     // The fencing credential stays in THIS call scope (0002 invariant 1):
     // never stored, never logged, never surfaced through progress/outcomes.
     leaseToken = claim.leaseToken;
+    // Peers with the thread open stream the open→claimed flip.
+    broadcastCommentsChanged(orgId, task.sessionId);
   } catch (error) {
     if (isOrg2TaskErrorCode(error, "ORG2_CONFLICT")) {
       // Live holder or attempt cap — already being handled; nothing held.
@@ -717,6 +720,8 @@ export async function runCommentTask(
       leaseToken,
       forkSessionId
     );
+    // claimed→running flip streams to open threads.
+    broadcastCommentsChanged(orgId, task.sessionId);
   } catch (error) {
     if (isOrg2TaskErrorCode(error, "ORG2_CONFLICT")) {
       // Lease lost between claim and start (expiry + steal): stop silently;
