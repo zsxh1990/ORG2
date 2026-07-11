@@ -14,6 +14,18 @@ import {
   isCloudThreadRowDisabled,
 } from "./cloudSessionThreads";
 
+// ModelIcon resolves svg-url imports that the vitest svg stub can't feed
+// through renderToStaticMarkup — swap for a plain marker element.
+vi.mock("@src/components/ModelIcon", () => ({
+  default: ({
+    agentType,
+    modelName,
+  }: {
+    agentType?: string;
+    modelName?: string;
+  }) => createElement("i", { "data-model-icon": modelName ?? agentType ?? "" }),
+}));
+
 const ORG = "11111111-1111-1111-1111-111111111111";
 const USER_A = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 const USER_B = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
@@ -342,6 +354,8 @@ describe("cloud teammate hover card", () => {
           repoScopeKey: "yorgai/org2",
           branch: "feat/org2-cloud-auth",
           lastActivityAt: "2026-07-10T12:00:00Z",
+          cliAgentType: "claude_code_cli",
+          model: "claude-sonnet-5",
           forkedFrom: {
             sourceSessionId: "s0",
             rootSessionId: "s0",
@@ -358,5 +372,8 @@ describe("cloud teammate hover card", () => {
     expect(markup).toContain("forked from @");
     expect(markup).toContain("org2");
     expect(markup).toContain("feat/org2-cloud-auth");
+    // Owner agent/model row (pushed with the metadata since 2026-07-11).
+    expect(markup).toContain("Claude Code CLI");
+    expect(markup).toContain("claude-sonnet-5");
   });
 });

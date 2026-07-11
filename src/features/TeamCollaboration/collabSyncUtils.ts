@@ -253,6 +253,11 @@ export function toRemoteMetadata(
     // local absolute path). Absent ⇒ repo has no git remote ⇒ out of scope.
     repoScopeKey: repoScopeKey ?? undefined,
     branch: session.branch || session.worktreeBranch,
+    // Agent/model identity for the teammate hover card (display only;
+    // raw values — the consumer formats via formatAgentType/ModelIcon).
+    cliAgentType: session.cliAgentType ?? undefined,
+    agentDisplayName: session.agentDisplayName,
+    model: session.model,
     lastActivityAt: session.updated_at || session.updated_time,
     accessMode: effectiveMode,
     // Sharing plane (design §6.2): visibility follows the owner's explicit

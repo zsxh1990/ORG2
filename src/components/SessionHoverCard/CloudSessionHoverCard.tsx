@@ -9,6 +9,8 @@ import {
 import React, { memo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 
+import { formatAgentType } from "@src/assets/providers";
+import ModelIcon from "@src/components/ModelIcon";
 import type { RemoteTeammateSessionMetadata } from "@src/store/collaboration/types";
 import {
   formatReplayDateLabel,
@@ -71,6 +73,34 @@ export const CloudSessionHoverCardContent: React.FC<CloudSessionHoverCardContent
             <span>@{row.ownerDisplayName}</span>
           </div>
         </HoverCardRow>
+        {(row.cliAgentType || row.agentDisplayName || row.model) && (
+          <HoverCardRow
+            icon={
+              row.cliAgentType ? (
+                <ModelIcon agentType={row.cliAgentType} size={13} />
+              ) : (
+                <Bot size={13} strokeWidth={1.75} />
+              )
+            }
+          >
+            <div className="flex min-w-0 items-center truncate text-text-2">
+              <span className="truncate">
+                {row.cliAgentType
+                  ? formatAgentType(row.cliAgentType)
+                  : row.agentDisplayName || "Agent"}
+              </span>
+              {row.model && (
+                <>
+                  <span className="mx-1 text-text-4">·</span>
+                  <span className="mr-1 flex shrink-0 items-center">
+                    <ModelIcon modelName={row.model} size={13} />
+                  </span>
+                  <span className="truncate">{row.model}</span>
+                </>
+              )}
+            </div>
+          </HoverCardRow>
+        )}
         {row.forkedFrom?.ownerDisplayName && (
           <HoverCardRow icon={<GitFork size={13} strokeWidth={1.75} />}>
             <div className="truncate text-text-2">

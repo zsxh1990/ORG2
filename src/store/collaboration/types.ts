@@ -191,6 +191,15 @@ export interface RemoteTeammateSessionMetadata {
    */
   repoScopeKey?: string;
   branch?: string;
+  /**
+   * Owner's agent/model identity for the teammate hover card (display
+   * only). Rides in the opaque payload jsonb like repoScopeKey — absent on
+   * rows pushed by older clients. Must be mirrored in
+   * RemoteTeammateSessionMetadataSchema.
+   */
+  cliAgentType?: string;
+  agentDisplayName?: string;
+  model?: string;
   lastActivityAt?: string;
   accessMode?: CollabSessionAccessMode;
   // Sharing plane (design §6.2): server columns fed from these payload
