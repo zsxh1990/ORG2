@@ -841,9 +841,13 @@
       "addError": "发送失败——草稿已保留",
       "actionError": "操作失败，请重试",
       "unresolvedBadge": "{{count}} 条未解决评论",
-      "addressButton_one": "处理 {{count}} 条评论",
-      "addressButton_other": "处理 {{count}} 条评论",
-      "addressRunning": "正在处理评论…"
+      "addressButton": "处理评论",
+      "addressPill_one": "处理 {{count}} 条评论",
+      "addressPill_other": "处理 {{count}} 条评论",
+      "addressSelectAll": "全选",
+      "addressConfirm_one": "处理 {{count}} 条评论",
+      "addressConfirm_other": "处理 {{count}} 条评论",
+      "agentAuthor": "Agent @{{name}}"
     },
     "billing": {
       "sessionExpired": "会话已过期 —— 正在重新登录…",

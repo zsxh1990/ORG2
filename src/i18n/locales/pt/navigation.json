@@ -739,9 +739,13 @@
       "addError": "Não foi possível publicar — seu rascunho foi mantido",
       "actionError": "A ação falhou — tente novamente",
       "unresolvedBadge": "{{count}} comentários não resolvidos",
-      "addressButton_one": "Atender {{count}} comentário",
-      "addressButton_other": "Atender {{count}} comentários",
-      "addressRunning": "Atendendo comentários…"
+      "addressButton": "Atender comentários",
+      "addressPill_one": "atender {{count}} comentário",
+      "addressPill_other": "atender {{count}} comentários",
+      "addressSelectAll": "Selecionar tudo",
+      "addressConfirm_one": "Atender {{count}} comentário",
+      "addressConfirm_other": "Atender {{count}} comentários",
+      "agentAuthor": "Agente @{{name}}"
     },
     "sharingFloor": {
       "label": "Nível mínimo de compartilhamento",

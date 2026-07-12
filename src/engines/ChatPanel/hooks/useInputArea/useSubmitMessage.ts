@@ -22,6 +22,8 @@ import { rejectQuestion, respondQuestion } from "@src/api/tauri/agent";
 import Message from "@src/components/Message";
 import { extractQuestionBatch } from "@src/engines/ChatPanel/InputArea/AskQuestionCard/extractQuestionBatch";
 import { chatEventsAtom } from "@src/engines/SessionCore";
+import { parseAddressCommentsSlashCommand } from "@src/features/Org2Cloud/addressCommentsSlashToken";
+import { useAddressCommentsSlashCommand } from "@src/features/Org2Cloud/useAddressCommentsSlashCommand";
 import { createLogger } from "@src/hooks/logger";
 import { sessionByIdAtom } from "@src/store/session";
 import type { ChatImageAttachment } from "@src/store/ui/chatImageAtom";
@@ -126,6 +128,9 @@ export function useSubmitMessage({
   const wpReadOnly = useAtomValue(wpReadOnlyAtom);
   const submitInFlightKeyRef = useRef<string | null>(null);
   const { runManualCompact } = useManualCompact();
+  const addressComments = useAddressCommentsSlashCommand(
+    draftSessionId || null
+  );
 
   return useCallback(
     async (options: SubmitMessageOptions = {}) => {
@@ -180,6 +185,19 @@ export function useSubmitMessage({
             draftSessionId || null,
             compactCommand.instructions
           );
+          return;
+        }
+
+        const addressDraft = parseAddressCommentsSlashCommand(displayText);
+        if (addressDraft) {
+          refs.composerInputRef.current.clear();
+          void flushDraft("").catch((err: unknown) => {
+            log.warn("[useSubmitMessage] flushDraft(address) failed:", err);
+          });
+          addressComments.run({
+            selectedHeadIds: addressDraft.selectedHeadIds,
+            instruction: addressDraft.instruction,
+          });
           return;
         }
       }
@@ -497,6 +515,7 @@ export function useSubmitMessage({
       onSubmitOverride,
       submitDisabled,
       runManualCompact,
+      addressComments,
     ]
   );
 }

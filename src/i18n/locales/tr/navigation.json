@@ -737,9 +737,13 @@
       "addError": "Gönderilemedi — taslağınız korundu",
       "actionError": "İşlem başarısız — lütfen tekrar deneyin",
       "unresolvedBadge": "{{count}} çözülmemiş yorum",
-      "addressButton_one": "{{count}} yorumu ele al",
-      "addressButton_other": "{{count}} yorumu ele al",
-      "addressRunning": "Yorumlar ele alınıyor…"
+      "addressButton": "Yorumları ele al",
+      "addressPill_one": "{{count}} yorumu ele al",
+      "addressPill_other": "{{count}} yorumu ele al",
+      "addressSelectAll": "Tümünü seç",
+      "addressConfirm_one": "{{count}} yorumu ele al",
+      "addressConfirm_other": "{{count}} yorumu ele al",
+      "agentAuthor": "Ajan @{{name}}"
     },
     "sharingFloor": {
       "label": "En düşük paylaşım düzeyi",

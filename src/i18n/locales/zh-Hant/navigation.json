@@ -829,9 +829,13 @@
       "addError": "發送失敗——草稿已保留",
       "actionError": "操作失敗，請重試",
       "unresolvedBadge": "{{count}} 則未解決評論",
-      "addressButton_one": "處理 {{count}} 條評論",
-      "addressButton_other": "處理 {{count}} 條評論",
-      "addressRunning": "正在處理評論…"
+      "addressButton": "處理評論",
+      "addressPill_one": "處理 {{count}} 條評論",
+      "addressPill_other": "處理 {{count}} 條評論",
+      "addressSelectAll": "全選",
+      "addressConfirm_one": "處理 {{count}} 條評論",
+      "addressConfirm_other": "處理 {{count}} 條評論",
+      "agentAuthor": "Agent @{{name}}"
     },
     "billing": {
       "sessionExpired": "工作階段已過期 —— 正在重新登入…",

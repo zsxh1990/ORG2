@@ -737,9 +737,13 @@
       "addError": "投稿できませんでした — 下書きは保持されています",
       "actionError": "操作に失敗しました。もう一度お試しください",
       "unresolvedBadge": "未解決のコメント {{count}} 件",
-      "addressButton_one": "{{count}} 件のコメントに対応",
-      "addressButton_other": "{{count}} 件のコメントに対応",
-      "addressRunning": "コメント対応中…"
+      "addressButton": "コメントに対応",
+      "addressPill_one": "{{count}} 件のコメントに対応",
+      "addressPill_other": "{{count}} 件のコメントに対応",
+      "addressSelectAll": "すべて選択",
+      "addressConfirm_one": "{{count}} 件のコメントに対応",
+      "addressConfirm_other": "{{count}} 件のコメントに対応",
+      "agentAuthor": "エージェント @{{name}}"
     },
     "sharingFloor": {
       "label": "最小共有レベル",

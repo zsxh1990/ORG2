@@ -737,9 +737,13 @@
       "addError": "Không thể đăng — bản nháp đã được giữ lại",
       "actionError": "Thao tác thất bại — vui lòng thử lại",
       "unresolvedBadge": "{{count}} bình luận chưa giải quyết",
-      "addressButton_one": "Xử lý {{count}} bình luận",
-      "addressButton_other": "Xử lý {{count}} bình luận",
-      "addressRunning": "Đang xử lý bình luận…"
+      "addressButton": "Xử lý bình luận",
+      "addressPill_one": "xử lý {{count}} bình luận",
+      "addressPill_other": "xử lý {{count}} bình luận",
+      "addressSelectAll": "Chọn tất cả",
+      "addressConfirm_one": "Xử lý {{count}} bình luận",
+      "addressConfirm_other": "Xử lý {{count}} bình luận",
+      "agentAuthor": "Agent @{{name}}"
     },
     "sharingFloor": {
       "label": "Mức chia sẻ tối thiểu",

@@ -739,9 +739,13 @@
       "addError": "No se pudo publicar — se conservó tu borrador",
       "actionError": "La acción falló — inténtalo de nuevo",
       "unresolvedBadge": "{{count}} comentarios sin resolver",
-      "addressButton_one": "Atender {{count}} comentario",
-      "addressButton_other": "Atender {{count}} comentarios",
-      "addressRunning": "Atendiendo comentarios…"
+      "addressButton": "Atender comentarios",
+      "addressPill_one": "atender {{count}} comentario",
+      "addressPill_other": "atender {{count}} comentarios",
+      "addressSelectAll": "Seleccionar todo",
+      "addressConfirm_one": "Atender {{count}} comentario",
+      "addressConfirm_other": "Atender {{count}} comentarios",
+      "agentAuthor": "Agente @{{name}}"
     },
     "sharingFloor": {
       "label": "Nivel mínimo de uso compartido",

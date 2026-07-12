@@ -737,9 +737,13 @@
       "addError": "Не удалось отправить — черновик сохранён",
       "actionError": "Действие не выполнено — попробуйте ещё раз",
       "unresolvedBadge": "Нерешённых комментариев: {{count}}",
-      "addressButton_one": "Обработать {{count}} комментарий",
-      "addressButton_other": "Обработать {{count}} комментариев",
-      "addressRunning": "Обработка комментариев…"
+      "addressButton": "Обработать комментарии",
+      "addressPill_one": "обработать {{count}} комментарий",
+      "addressPill_other": "обработать {{count}} комментариев",
+      "addressSelectAll": "Выбрать все",
+      "addressConfirm_one": "Обработать {{count}} комментарий",
+      "addressConfirm_other": "Обработать {{count}} комментариев",
+      "agentAuthor": "Агент @{{name}}"
     },
     "sharingFloor": {
       "label": "Минимальный уровень доступа",

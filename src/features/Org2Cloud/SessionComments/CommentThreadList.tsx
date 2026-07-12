@@ -250,16 +250,19 @@ const CommentRow: React.FC<CommentRowProps> = ({
       data-testid="session-comment-row"
     >
       <div className="flex items-center gap-1.5 text-[11px] leading-none">
-        <span className="max-w-[140px] truncate font-medium text-text-2">
-          {comment.authorDisplayName ?? comment.authorUserId}
-        </span>
-        {comment.kind === "agent_report" && (
+        {comment.kind === "agent_report" ? (
           <span
-            className="inline-flex items-center gap-0.5 rounded-full bg-fill-2 px-1 py-0.5 font-medium text-text-3"
+            className="inline-flex max-w-[180px] items-center gap-1 truncate font-medium text-text-2"
             data-testid="comment-agent-affix"
           >
-            <Bot size={9} strokeWidth={2} className="shrink-0" />
-            {t("cloud.comments.agentAffix", { defaultValue: "agent" })}
+            <Bot size={11} strokeWidth={2} className="shrink-0 text-text-3" />
+            {t("cloud.comments.agentAuthor", {
+              name: comment.authorDisplayName ?? comment.authorUserId,
+            })}
+          </span>
+        ) : (
+          <span className="max-w-[140px] truncate font-medium text-text-2">
+            {comment.authorDisplayName ?? comment.authorUserId}
           </span>
         )}
         <span className="text-text-3">

@@ -1,4 +1,4 @@
-/** React-free "address comments" round: one in-place agent turn on the owning local session over every unresolved thread, then one parsed reply per thread. */
+/** React-free "address comments" round: one in-place agent turn on the owning local session over every unresolved thread; the agent replies per thread via the reply_session_comment tool, with transcript parsing as fallback. */
 import { atom } from "jotai";
 
 import { eventStoreProxy } from "@src/engines/SessionCore/core/store/EventStoreProxy";
@@ -30,6 +30,112 @@ const FALLBACK_REPLY_MAX_CHARS = 4000;
 
 export const addressRunActiveAtom = atom<Record<string, boolean>>({});
 addressRunActiveAtom.debugLabel = "addressRunActiveAtom";
+
+export interface ActiveAddressRun {
+  orgId: string;
+  cloudSessionId: string;
+  localSessionId: string;
+  validHeadIds: ReadonlySet<string>;
+  holdReplyForCommentId?: string;
+  heldBody?: string;
+  replied: Map<string, string>;
+}
+
+const activeAddressRuns = new Map<string, ActiveAddressRun>();
+
+export function getActiveAddressRun(
+  localSessionId: string
+): ActiveAddressRun | undefined {
+  return activeAddressRuns.get(localSessionId);
+}
+
+function findActiveAddressRunForComment(
+  commentId: string
+): ActiveAddressRun | undefined {
+  for (const run of activeAddressRuns.values()) {
+    if (run.validHeadIds.has(commentId)) return run;
+  }
+  return undefined;
+}
+
+export interface AddressReplyToolResult {
+  success: boolean;
+  message: string;
+}
+
+/** `session.replyComment` action backend — validates against the active run registry. */
+export async function replyViaActiveAddressRun(
+  commentId: string,
+  body: string
+): Promise<AddressReplyToolResult> {
+  const trimmedBody = body.trim();
+  if (trimmedBody.length === 0) {
+    return { success: false, message: "Reply body must not be empty." };
+  }
+  const run = findActiveAddressRunForComment(commentId);
+  if (!run) {
+    return {
+      success: false,
+      message: `Unknown commentId "${commentId}". Only reply to comment ids listed in the current instructions, during the run that provided them.`,
+    };
+  }
+  if (run.replied.has(commentId)) {
+    return {
+      success: false,
+      message: `A reply was already posted to comment ${commentId} in this run. Do not reply to the same comment twice.`,
+    };
+  }
+  if (commentId === run.holdReplyForCommentId) {
+    run.heldBody = trimmedBody;
+    run.replied.set(commentId, trimmedBody);
+    return {
+      success: true,
+      message: "Reply recorded; it will be delivered as this task's report.",
+    };
+  }
+  const accessToken = await freshAccessToken();
+  await addSessionComment(accessToken, {
+    orgId: run.orgId,
+    sessionId: run.cloudSessionId,
+    body: trimmedBody,
+    parentId: commentId,
+    kind: "agent_report",
+  });
+  run.replied.set(commentId, trimmedBody);
+  broadcastCommentsChanged(run.orgId, run.cloudSessionId);
+  return { success: true, message: `Reply posted to comment ${commentId}.` };
+}
+
+const lastRoundReplies = new Map<string, Map<string, string>>();
+
+export function getLastRoundReply(
+  localSessionId: string,
+  commentId: string
+): string | undefined {
+  return lastRoundReplies.get(localSessionId)?.get(commentId);
+}
+
+type AddressRunFinishedListener = () => void;
+const addressRunFinishedListeners = new Set<AddressRunFinishedListener>();
+
+export function registerAddressRunFinishedListener(
+  listener: AddressRunFinishedListener
+): () => void {
+  addressRunFinishedListeners.add(listener);
+  return () => {
+    addressRunFinishedListeners.delete(listener);
+  };
+}
+
+function notifyAddressRunFinished(): void {
+  for (const listener of [...addressRunFinishedListeners]) {
+    try {
+      listener();
+    } catch (error) {
+      log.warn(`address-run finished listener threw: ${String(error)}`);
+    }
+  }
+}
 
 export function isAddressRunActive(localSessionId: string): boolean {
   return Boolean(
@@ -67,6 +173,7 @@ async function freshAccessToken(): Promise<string> {
 export interface AddressRoundEventLike {
   id: string;
   displayText?: string;
+  source?: string;
 }
 
 export function attachAnchorExcerpts(
@@ -75,7 +182,17 @@ export function attachAnchorExcerpts(
   events: readonly AddressRoundEventLike[]
 ): AddressableThread[] {
   const eventTextById = new Map<string, string>();
+  const roundNumberByEventId = new Map<string, number>();
+  const roundUserTextByNumber = new Map<number, string>();
+  let roundNumber = 0;
   for (const event of events) {
+    if (event.source === "user") {
+      roundNumber += 1;
+      if (event.displayText) {
+        roundUserTextByNumber.set(roundNumber, event.displayText);
+      }
+    }
+    if (roundNumber > 0) roundNumberByEventId.set(event.id, roundNumber);
     if (event.displayText) eventTextById.set(event.id, event.displayText);
   }
   const eventIdByCommentId = new Map<string, string>();
@@ -84,8 +201,18 @@ export function attachAnchorExcerpts(
   }
   return threads.map((thread) => {
     const eventId = eventIdByCommentId.get(thread.headId);
-    const anchorExcerpt = eventId ? eventTextById.get(eventId) : undefined;
-    return anchorExcerpt ? { ...thread, anchorExcerpt } : thread;
+    if (!eventId) return thread;
+    const anchorRoundNumber = roundNumberByEventId.get(eventId);
+    const anchorExcerpt =
+      (anchorRoundNumber !== undefined
+        ? roundUserTextByNumber.get(anchorRoundNumber)
+        : undefined) ?? eventTextById.get(eventId);
+    if (anchorExcerpt === undefined) return thread;
+    return {
+      ...thread,
+      anchorExcerpt,
+      ...(anchorRoundNumber !== undefined ? { anchorRoundNumber } : {}),
+    };
   });
 }
 
@@ -126,6 +253,33 @@ export function partitionAddressReplies(
   };
 }
 
+export function selectFallbackReplies(
+  summary: string,
+  validIds: ReadonlySet<string>,
+  replied: ReadonlyMap<string, string>,
+  firstHeadId: string
+): Array<{ commentId: string; body: string }> {
+  const parsed = parseAddressReplies(summary, validIds).filter(
+    (reply) => !replied.has(reply.commentId)
+  );
+  if (parsed.length === 0 && replied.size === 0 && summary.length > 0) {
+    return [
+      {
+        commentId: firstHeadId,
+        body: summary.slice(0, FALLBACK_REPLY_MAX_CHARS),
+      },
+    ];
+  }
+  return parsed;
+}
+
+export function seedActiveAddressRunForTest(run: ActiveAddressRun): () => void {
+  activeAddressRuns.set(run.localSessionId, run);
+  return () => {
+    activeAddressRuns.delete(run.localSessionId);
+  };
+}
+
 export interface AddressRoundInput {
   orgId: string;
   cloudSessionId: string;
@@ -136,6 +290,10 @@ export interface AddressRoundInput {
    * reply, so the thread never receives the same content twice.
    */
   holdReplyForCommentId?: string;
+  /** Restrict the round to these thread heads; omitted = all unresolved. */
+  selectedHeadIds?: readonly string[];
+  /** Extra requester instruction appended to the briefing. */
+  instruction?: string;
 }
 
 export type AddressRoundResult =
@@ -154,10 +312,17 @@ export type AddressRoundResult =
 export async function runAddressCommentsRound(
   input: AddressRoundInput
 ): Promise<AddressRoundResult> {
-  const { orgId, cloudSessionId, localSessionId, holdReplyForCommentId } =
-    input;
+  const {
+    orgId,
+    cloudSessionId,
+    localSessionId,
+    holdReplyForCommentId,
+    selectedHeadIds,
+    instruction,
+  } = input;
   if (isAddressRunActive(localSessionId)) return { status: "skipped_active" };
   setAddressRunActive(localSessionId, true);
+  lastRoundReplies.delete(localSessionId);
   try {
     const listToken = await freshAccessToken();
     const { comments } = await listSessionComments(
@@ -166,17 +331,31 @@ export async function runAddressCommentsRound(
       cloudSessionId
     );
     let threads = collectAddressableThreads(comments);
+    if (selectedHeadIds !== undefined) {
+      const selected = new Set(selectedHeadIds);
+      threads = threads.filter((thread) => selected.has(thread.headId));
+    }
     if (threads.length === 0) return { status: "no_threads" };
     const anchorEvents = await eventStoreProxy
       .getPersistedEvents(localSessionId)
       .catch(() => []);
     threads = attachAnchorExcerpts(threads, comments, anchorEvents);
 
-    const briefing = buildAddressCommentsBriefing(threads);
+    const validIds = new Set(threads.map((thread) => thread.headId));
+    const run: ActiveAddressRun = {
+      orgId,
+      cloudSessionId,
+      localSessionId,
+      validHeadIds: validIds,
+      ...(holdReplyForCommentId !== undefined ? { holdReplyForCommentId } : {}),
+      replied: new Map(),
+    };
+    activeAddressRuns.set(localSessionId, run);
+
+    const briefing = buildAddressCommentsBriefing(threads, instruction);
     await SessionService.sendMessage({
       sessionId: localSessionId,
-      content: briefing.content,
-      displayText: briefing.displayText,
+      content: briefing,
     });
     const deadline = Date.now() + RUN_DEADLINE_MS;
     for (;;) {
@@ -193,20 +372,18 @@ export async function runAddressCommentsRound(
     }
 
     const summary = (await readRunSummaryFromEventStore(localSessionId)) ?? "";
-    const validIds = new Set(threads.map((thread) => thread.headId));
-    let replies = parseAddressReplies(summary, validIds);
-    if (replies.length === 0 && summary.length > 0) {
-      replies = [
-        {
-          commentId: threads[0].headId,
-          body: summary.slice(0, FALLBACK_REPLY_MAX_CHARS),
-        },
-      ];
-    }
+    const parsedReplies = selectFallbackReplies(
+      summary,
+      validIds,
+      run.replied,
+      threads[0].headId
+    );
     const { toPost, heldReply } = partitionAddressReplies(
-      replies,
+      parsedReplies,
       holdReplyForCommentId
     );
+    const toolPostedCount =
+      run.replied.size - (run.heldBody !== undefined ? 1 : 0);
     for (const reply of toPost) {
       const replyToken = await freshAccessToken();
       await addSessionComment(replyToken, {
@@ -214,20 +391,36 @@ export async function runAddressCommentsRound(
         sessionId: cloudSessionId,
         body: reply.body,
         parentId: reply.commentId,
+        kind: "agent_report",
       });
+      run.replied.set(reply.commentId, reply.body);
     }
     broadcastCommentsChanged(orgId, cloudSessionId);
+    const effectiveHeldReply = run.heldBody ?? heldReply;
+    const postedCount = toolPostedCount + toPost.length;
+    const roundReplies = new Map(run.replied);
+    if (
+      holdReplyForCommentId !== undefined &&
+      effectiveHeldReply !== undefined
+    ) {
+      roundReplies.set(holdReplyForCommentId, effectiveHeldReply);
+    }
+    lastRoundReplies.set(localSessionId, roundReplies);
     log.info(
-      `address round on ${localSessionId}: ${threads.length} thread(s), ${toPost.length} posted repl(ies)${heldReply !== undefined ? ", 1 held" : ""}`
+      `address round on ${localSessionId}: ${threads.length} thread(s), ${postedCount} posted repl(ies)${effectiveHeldReply !== undefined ? ", 1 held" : ""}`
     );
     return {
       status: "ran",
       threadCount: threads.length,
-      replyCount: toPost.length,
+      replyCount: postedCount,
       summary,
-      ...(heldReply !== undefined ? { heldReply } : {}),
+      ...(effectiveHeldReply !== undefined
+        ? { heldReply: effectiveHeldReply }
+        : {}),
     };
   } finally {
+    activeAddressRuns.delete(localSessionId);
     setAddressRunActive(localSessionId, false);
+    notifyAddressRunFinished();
   }
 }

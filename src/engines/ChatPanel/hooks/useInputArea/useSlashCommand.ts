@@ -13,8 +13,10 @@ import type { ComposerInputRef } from "@src/components/ComposerInput";
 import type { AgentExecMode } from "@src/config/sessionCreatorConfig";
 import { buildMcpToolCommand } from "@src/engines/ChatPanel/InputArea/components/SlashCommandPortal/slashItemUtils";
 import { useSessionId } from "@src/engines/SessionCore/hooks/session/useSessionId";
+import { buildAddressCommentsPillPath } from "@src/features/Org2Cloud/addressCommentsSlashToken";
 import {
   ADDRESS_COMMENTS_SLASH_SOURCE,
+  type AddressCommentsThreadOption,
   useAddressCommentsSlashCommand,
 } from "@src/features/Org2Cloud/useAddressCommentsSlashCommand";
 import { useSessionExecModeField } from "@src/hooks/session/useSessionPatch";
@@ -39,6 +41,11 @@ interface UseSlashCommandOptions {
   creatorDefaultMode?: boolean;
 }
 
+export interface AddressCommentsFlyoutData {
+  threads: AddressCommentsThreadOption[];
+  onConfirm: (selectedHeadIds: string[]) => void;
+}
+
 export interface SlashCommandHandlers {
   handleSlashCommand: (query: string) => void;
   handleSlashCommandClose: () => void;
@@ -54,6 +61,7 @@ export interface SlashCommandHandlers {
    * "/" menu must stay closed.
    */
   prefetchItems: (query: string) => void;
+  addressCommentsFlyout?: AddressCommentsFlyoutData;
 }
 
 export function useSlashCommand(
@@ -97,6 +105,7 @@ export function useSlashCommand(
   const queryRef = useRef("");
 
   const { t } = useTranslation("sessions");
+  const { t: tNav } = useTranslation("navigation");
   const addressComments = useAddressCommentsSlashCommand(
     isInSession ? sessionId : null
   );
@@ -148,18 +157,42 @@ export function useSlashCommand(
     queryRef.current = "";
   }, [setShowSlashMenu, setSlashQuery]);
 
-  const addressCommentsRun = addressComments.run;
+  const addressThreads = addressComments.threads;
+  const insertAddressCommentsPill = useCallback(
+    (selectedHeadIds: string[]) => {
+      if (!composerInputRef.current) return;
+      const count =
+        selectedHeadIds.length > 0
+          ? selectedHeadIds.length
+          : addressThreads.length;
+      composerInputRef.current.insertFilePill(
+        buildAddressCommentsPillPath(selectedHeadIds),
+        false,
+        "skill",
+        tNav("cloud.comments.addressPill", { count })
+      );
+      composerInputRef.current.focus();
+      setShowSlashMenu(false);
+      setSlashQuery("");
+      queryRef.current = "";
+    },
+    [composerInputRef, addressThreads, tNav, setShowSlashMenu, setSlashQuery]
+  );
+
+  const addressCommentsFlyout = useMemo<AddressCommentsFlyoutData | undefined>(
+    () =>
+      addressComments.available && addressThreads.length > 0
+        ? { threads: addressThreads, onConfirm: insertAddressCommentsPill }
+        : undefined,
+    [addressComments.available, addressThreads, insertAddressCommentsPill]
+  );
+
   const handleSlashSelect = useCallback(
     (item: SlashItem) => {
       if (!composerInputRef.current) return;
 
       if (item.source === ADDRESS_COMMENTS_SLASH_SOURCE) {
-        addressCommentsRun();
-        composerInputRef.current.setContent("");
-        composerInputRef.current.focus();
-        setShowSlashMenu(false);
-        setSlashQuery("");
-        queryRef.current = "";
+        insertAddressCommentsPill([]);
         return;
       }
 
@@ -214,7 +247,12 @@ export function useSlashCommand(
       setSlashQuery("");
       queryRef.current = "";
     },
-    [composerInputRef, setShowSlashMenu, setSlashQuery, addressCommentsRun]
+    [
+      composerInputRef,
+      setShowSlashMenu,
+      setSlashQuery,
+      insertAddressCommentsPill,
+    ]
   );
 
   const handleSlashAppendSelect = useCallback(
@@ -264,5 +302,6 @@ export function useSlashCommand(
     filteredItems,
     slashLoading,
     prefetchItems,
+    addressCommentsFlyout,
   };
 }

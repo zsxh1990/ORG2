@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { AddressableThread } from "./addressComments";
+import type { ActiveAddressRun } from "./addressCommentsRun";
 import {
   attachAnchorExcerpts,
   partitionAddressReplies,
+  replyViaActiveAddressRun,
+  seedActiveAddressRunForTest,
+  selectFallbackReplies,
 } from "./addressCommentsRun";
 import type { CloudSessionComment } from "./org2CloudCommentsClient";
 
@@ -108,5 +112,102 @@ describe("partitionAddressReplies", () => {
       toPost: [],
       heldReply: "whole-run summary",
     });
+  });
+});
+
+describe("attachAnchorExcerpts round numbers", () => {
+  it("attaches the anchor round number and that round's user message", () => {
+    const threads = [thread({ headId: "c-1" }), thread({ headId: "c-2" })];
+    const comments = [
+      comment({ id: "c-1", eventId: "evt-a2" }),
+      comment({ id: "c-2", eventId: "evt-u2" }),
+    ];
+    const events = [
+      { id: "evt-u1", displayText: "round one ask", source: "user" },
+      { id: "evt-a1", displayText: "round one answer", source: "assistant" },
+      { id: "evt-u2", displayText: "round two ask", source: "user" },
+      { id: "evt-a2", displayText: "round two answer", source: "assistant" },
+    ];
+
+    const result = attachAnchorExcerpts(threads, comments, events);
+
+    expect(result[0].anchorRoundNumber).toBe(2);
+    expect(result[0].anchorExcerpt).toBe("round two ask");
+    expect(result[1].anchorRoundNumber).toBe(2);
+    expect(result[1].anchorExcerpt).toBe("round two ask");
+  });
+
+  it("keeps the plain excerpt when events carry no source", () => {
+    const threads = [thread({ headId: "c-1" })];
+    const comments = [comment({ id: "c-1", eventId: "evt-1" })];
+    const events = [{ id: "evt-1", displayText: "anchor text" }];
+
+    const result = attachAnchorExcerpts(threads, comments, events);
+
+    expect(result[0].anchorExcerpt).toBe("anchor text");
+    expect(result[0].anchorRoundNumber).toBeUndefined();
+  });
+});
+
+describe("selectFallbackReplies", () => {
+  const validIds = new Set(["c-1", "c-2"]);
+
+  it("keeps parsed replies only for threads not already replied via tool", () => {
+    const summary = [
+      "### REPLY c-1",
+      "parsed one",
+      "### REPLY c-2",
+      "parsed two",
+    ].join("\n");
+    const replied = new Map([["c-1", "tool reply"]]);
+    expect(selectFallbackReplies(summary, validIds, replied, "c-1")).toEqual([
+      { commentId: "c-2", body: "parsed two" },
+    ]);
+  });
+
+  it("falls back to a single summary reply only when nothing was replied", () => {
+    expect(
+      selectFallbackReplies("plain summary", validIds, new Map(), "c-1")
+    ).toEqual([{ commentId: "c-1", body: "plain summary" }]);
+  });
+
+  it("returns nothing when the tool already replied and no sections parse", () => {
+    const replied = new Map([["c-1", "tool reply"]]);
+    expect(
+      selectFallbackReplies("plain summary", validIds, replied, "c-1")
+    ).toEqual([]);
+  });
+});
+
+describe("replyViaActiveAddressRun", () => {
+  it("rejects empty bodies and unknown comment ids", async () => {
+    expect((await replyViaActiveAddressRun("c-x", "   ")).success).toBe(false);
+    const result = await replyViaActiveAddressRun("c-unknown", "hi");
+    expect(result.success).toBe(false);
+    expect(result.message).toContain("c-unknown");
+  });
+
+  it("records the held reply without posting and rejects duplicates", async () => {
+    const run: ActiveAddressRun = {
+      orgId: "org-1",
+      cloudSessionId: "cs-1",
+      localSessionId: "ls-1",
+      validHeadIds: new Set(["c-hold"]),
+      holdReplyForCommentId: "c-hold",
+      replied: new Map<string, string>(),
+    };
+    const cleanup = seedActiveAddressRunForTest(run);
+    try {
+      const first = await replyViaActiveAddressRun("c-hold", " held body ");
+      expect(first.success).toBe(true);
+      expect(run.heldBody).toBe("held body");
+      expect(run.replied.get("c-hold")).toBe("held body");
+
+      const second = await replyViaActiveAddressRun("c-hold", "again");
+      expect(second.success).toBe(false);
+      expect(second.message).toContain("already");
+    } finally {
+      cleanup();
+    }
   });
 });

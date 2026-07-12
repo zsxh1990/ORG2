@@ -12,6 +12,7 @@ export interface AddressableThread {
   headBody: string;
   replies: Array<{ author: string; body: string }>;
   anchorExcerpt?: string;
+  anchorRoundNumber?: number;
 }
 
 /** Top-level, unresolved, non-tombstoned threads with their live replies. */
@@ -43,20 +44,20 @@ function clip(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max)}…`;
 }
 
-export interface AddressCommentsBriefing {
-  content: string;
-  displayText: string;
-}
-
-/** One briefing turn covering every unresolved thread; ends with the REPLY-section contract. */
+/** One briefing turn covering every unresolved thread; replies go through the reply_session_comment tool. */
 export function buildAddressCommentsBriefing(
-  threads: readonly AddressableThread[]
-): AddressCommentsBriefing {
+  threads: readonly AddressableThread[],
+  instruction?: string
+): string {
   const sections = threads.map((thread, index) => {
     const lines = [
       `### Comment ${index + 1} — id: ${thread.headId}`,
       ...(thread.anchorExcerpt
-        ? [`(on the round: "${clip(thread.anchorExcerpt, 160)}")`]
+        ? [
+            thread.anchorRoundNumber !== undefined
+              ? `(anchored to round ${thread.anchorRoundNumber} of this session — user message: "${clip(thread.anchorExcerpt, 160)}". Inspect round ${thread.anchorRoundNumber}'s work earlier in this session's history for background.)`
+              : `(on the round: "${clip(thread.anchorExcerpt, 160)}")`,
+          ]
         : []),
       `${thread.headAuthor || "Reviewer"}: ${clip(thread.headBody, BRIEFING_ITEM_MAX_CHARS)}`,
       ...thread.replies.map(
@@ -67,22 +68,22 @@ export function buildAddressCommentsBriefing(
     return lines.join("\n");
   });
 
-  const content = [
+  const trimmedInstruction = instruction?.trim();
+  return [
     "Teammates left review comments on this session. Address every comment below: make the requested changes in this workspace where applicable, or explain your reasoning where you disagree.",
+    ...(trimmedInstruction
+      ? [
+          "",
+          `Additional instructions from the requester: ${trimmedInstruction}`,
+        ]
+      : []),
     "",
     "## Review comments",
     sections.join("\n\n"),
     "",
     "## How to finish",
-    "After addressing everything, END your turn with one reply section per comment, in exactly this format (these are parsed and posted as replies to each comment thread):",
-    "",
-    ...threads.map((thread) => `### REPLY ${thread.headId}\n<your reply>`),
-    "",
-    "Each reply must be self-contained: what you changed (files/commands) or why you pushed back. Do not add anything after the last reply section.",
+    "Reply to each comment by calling reply_session_comment(commentId, body) with the comment's id exactly as listed above. Each reply must be self-contained: what you changed (files/commands) or why you pushed back. After replying to all of them, end your turn with a brief summary.",
   ].join("\n");
-
-  const displayText = `Addressing ${threads.length} review comment${threads.length === 1 ? "" : "s"}`;
-  return { content, displayText };
 }
 
 /** Extract `### REPLY <id>` sections from the final assistant message. */

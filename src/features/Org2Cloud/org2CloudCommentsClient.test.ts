@@ -70,6 +70,7 @@ describe("addSessionComment", () => {
       p_body: "looks wrong here",
       p_event_id: null,
       p_parent_id: null,
+      p_kind: "user",
     });
     expect(comment.id).toBe("comment-1");
     // Nullish wire fields normalize to undefined (protocol.ts idiom).

@@ -57,7 +57,7 @@ describe("collectAddressableThreads", () => {
 });
 
 describe("buildAddressCommentsBriefing", () => {
-  it("embeds ids and the REPLY contract for every thread", () => {
+  it("embeds ids, the tool contract, and anchor context for every thread", () => {
     const briefing = buildAddressCommentsBriefing([
       { headId: "c-1", headAuthor: "Ada", headBody: "do X", replies: [] },
       {
@@ -68,11 +68,39 @@ describe("buildAddressCommentsBriefing", () => {
         anchorExcerpt: "the round text",
       },
     ]);
-    expect(briefing.content).toContain("id: c-1");
-    expect(briefing.content).toContain("### REPLY c-1");
-    expect(briefing.content).toContain("### REPLY c-2");
-    expect(briefing.content).toContain("the round text");
-    expect(briefing.displayText).toBe("Addressing 2 review comments");
+    expect(briefing).toContain("id: c-1");
+    expect(briefing).toContain("id: c-2");
+    expect(briefing).toContain("reply_session_comment(commentId, body)");
+    expect(briefing).not.toContain("### REPLY");
+    expect(briefing).toContain("the round text");
+  });
+
+  it("states the anchored round number and points at the session history", () => {
+    const briefing = buildAddressCommentsBriefing([
+      {
+        headId: "c-1",
+        headAuthor: "Ada",
+        headBody: "do X",
+        replies: [],
+        anchorExcerpt: "please migrate the schema",
+        anchorRoundNumber: 3,
+      },
+    ]);
+    expect(briefing).toContain("anchored to round 3");
+    expect(briefing).toContain('user message: "please migrate the schema"');
+    expect(briefing).toContain(
+      "round 3's work earlier in this session's history"
+    );
+  });
+
+  it("appends the requester instruction when provided", () => {
+    const briefing = buildAddressCommentsBriefing(
+      [{ headId: "c-1", headAuthor: "Ada", headBody: "do X", replies: [] }],
+      "  focus on the tests  "
+    );
+    expect(briefing).toContain(
+      "Additional instructions from the requester: focus on the tests"
+    );
   });
 });
 

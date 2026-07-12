@@ -223,6 +223,8 @@ export interface AddSessionCommentInput {
   eventId?: string;
   /** Reply target: an existing TOP-LEVEL comment of the same session. */
   parentId?: string;
+  /** 'agent_report' is accepted by the server only from the session owner. */
+  kind?: "agent_report";
 }
 
 /**
@@ -242,6 +244,7 @@ export async function addSessionComment(
       p_body: input.body,
       p_event_id: input.eventId ?? null,
       p_parent_id: input.parentId ?? null,
+      p_kind: input.kind ?? "user",
     }
   );
   return AddCommentResultSchema.parse(payload).comment;

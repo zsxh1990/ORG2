@@ -1,4 +1,4 @@
-/** Slash-menu bridge: an "Address N comments" entry that fires the in-place address round on the active owned cloud session. */
+/** Slash-menu bridge: an "Address comments" entry that fires the in-place address round on the active owned cloud session. */
 import { useAtomValue } from "jotai";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -24,9 +24,22 @@ const log = createLogger("AddressCommentsSlashCommand");
 
 export const ADDRESS_COMMENTS_SLASH_SOURCE = "org2cloud-address-comments";
 
+export interface AddressCommentsThreadOption {
+  id: string;
+  author: string;
+  body: string;
+}
+
+export interface AddressCommentsRunOptions {
+  selectedHeadIds?: readonly string[];
+  instruction?: string;
+}
+
 export interface AddressCommentsSlashCommand {
   item: SlashItem | null;
-  run: () => void;
+  available: boolean;
+  threads: AddressCommentsThreadOption[];
+  run: (options?: AddressCommentsRunOptions) => void;
 }
 
 export function useAddressCommentsSlashCommand(
@@ -47,11 +60,16 @@ export function useAddressCommentsSlashCommand(
   );
   const target = useSessionCommentTarget(session);
 
-  const unresolvedCount = useMemo(() => {
-    if (!target) return 0;
+  const threads = useMemo<AddressCommentsThreadOption[]>(() => {
+    if (!target) return [];
     const entry =
       commentEntries[buildSessionCommentsKey(target.orgId, target.sessionId)];
-    return entry ? collectAddressableThreads(entry.comments).length : 0;
+    if (!entry) return [];
+    return collectAddressableThreads(entry.comments).map((thread) => ({
+      id: thread.headId,
+      author: thread.headAuthor,
+      body: thread.headBody,
+    }));
   }, [target, commentEntries]);
 
   const runActive = Boolean(session && runActiveMap[session.session_id]);
@@ -59,7 +77,7 @@ export function useAddressCommentsSlashCommand(
     session &&
     !session.importedFrom &&
     target &&
-    unresolvedCount > 0 &&
+    threads.length > 0 &&
     !runActive &&
     isTerminalStatus(String(session.status))
   );
@@ -68,29 +86,36 @@ export function useAddressCommentsSlashCommand(
     () =>
       available
         ? {
-            name: t("cloud.comments.addressButton", {
-              count: unresolvedCount,
-            }),
+            name: t("cloud.comments.addressButton"),
             description: "",
             category: "action",
             source: ADDRESS_COMMENTS_SLASH_SOURCE,
-            acceptsArgs: false,
+            acceptsArgs: true,
           }
         : null,
-    [available, unresolvedCount, t]
+    [available, t]
   );
 
-  const run = useCallback(() => {
-    if (!target || !session) return;
-    void runAddressCommentsRound({
-      orgId: target.orgId,
-      cloudSessionId: target.sessionId,
-      localSessionId: session.session_id,
-    }).catch((error) => {
-      log.warn("address-comments slash run failed:", error);
-      Message.error(t("cloud.comments.actionError"));
-    });
-  }, [target, session, t]);
+  const run = useCallback(
+    (options?: AddressCommentsRunOptions) => {
+      if (!target || !session) return;
+      void runAddressCommentsRound({
+        orgId: target.orgId,
+        cloudSessionId: target.sessionId,
+        localSessionId: session.session_id,
+        ...(options?.selectedHeadIds !== undefined
+          ? { selectedHeadIds: options.selectedHeadIds }
+          : {}),
+        ...(options?.instruction !== undefined
+          ? { instruction: options.instruction }
+          : {}),
+      }).catch((error) => {
+        log.warn("address-comments slash run failed:", error);
+        Message.error(t("cloud.comments.actionError"));
+      });
+    },
+    [target, session, t]
+  );
 
-  return { item, run };
+  return { item, available, threads, run };
 }

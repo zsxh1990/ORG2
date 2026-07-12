@@ -67,8 +67,10 @@ import type {
   AddressRoundResult,
 } from "./addressCommentsRun";
 import {
+  getLastRoundReply,
   isAddressRunActive,
   readRunSummaryFromEventStore,
+  registerAddressRunFinishedListener,
   runAddressCommentsRound,
 } from "./addressCommentsRun";
 import { buildCommentTaskBriefing } from "./commentTaskBriefing";
@@ -487,7 +489,7 @@ async function tryComplete(
     leaseToken: string;
     ok: boolean;
     result: CommentTaskAttemptResult;
-    reportBody: string;
+    reportBody?: string;
   }
 ): Promise<CompletionAttempt> {
   try {
@@ -983,6 +985,12 @@ export interface RunInPlaceCommentTaskInput {
   orgId: string;
   task: CloudCommentTask;
   localSessionId: string;
+  /**
+   * The task's thread was already answered by the just-finished batch
+   * round (the reply is live in the thread). Complete without running a
+   * new round, reusing that reply as the report body.
+   */
+  priorRoundReply?: string;
 }
 
 export async function runInPlaceCommentTask(
@@ -1078,60 +1086,70 @@ export async function runInPlaceCommentTask(
     });
   }
 
-  emit({ phase: "running", forkSessionId: localSessionId });
-  let leaseLost = false;
-  const heartbeatHandle = deps.setInterval(() => {
-    void (async () => {
-      if (leaseLost) return;
-      const eventCount = await deps
-        .countSessionEvents(localSessionId)
-        .catch(() => undefined);
-      try {
-        const heartbeatToken = await deps.withFreshToken();
-        await deps.heartbeatCommentTask(heartbeatToken, {
-          orgId,
-          taskId: task.id,
-          leaseToken,
-          progress: {
-            phase: "running",
-            ...(eventCount !== undefined ? { eventCount } : {}),
-          },
-        });
-        emit({ phase: "running", forkSessionId: localSessionId, eventCount });
-      } catch (error) {
-        if (isOrg2TaskErrorCode(error, "ORG2_CONFLICT")) {
-          leaseLost = true;
-          return;
-        }
-        log.warn(
-          `comment task ${task.id}: in-place heartbeat failed: ${errorMessage(error)}`
-        );
-      }
-    })();
-  }, CLOUD_TASK_HEARTBEAT_MS);
-
   let round: AddressRoundResult;
-  try {
-    round = await runRound({
-      orgId,
-      cloudSessionId: task.sessionId,
-      localSessionId,
-      // Dedupe: the task thread's parsed reply is HELD by the round and
-      // delivered once, as the completion report reply below.
-      holdReplyForCommentId: task.commentId,
-    });
-  } catch (error) {
-    deps.clearInterval(heartbeatHandle);
-    if (leaseLost) {
-      return { kind: "lease_lost", forkSessionId: localSessionId };
+  let leaseLost = false;
+  if (input.priorRoundReply !== undefined) {
+    round = {
+      status: "ran",
+      threadCount: 1,
+      replyCount: 1,
+      summary: "",
+      heldReply: input.priorRoundReply,
+    };
+  } else {
+    emit({ phase: "running", forkSessionId: localSessionId });
+    const heartbeatHandle = deps.setInterval(() => {
+      void (async () => {
+        if (leaseLost) return;
+        const eventCount = await deps
+          .countSessionEvents(localSessionId)
+          .catch(() => undefined);
+        try {
+          const heartbeatToken = await deps.withFreshToken();
+          await deps.heartbeatCommentTask(heartbeatToken, {
+            orgId,
+            taskId: task.id,
+            leaseToken,
+            progress: {
+              phase: "running",
+              ...(eventCount !== undefined ? { eventCount } : {}),
+            },
+          });
+          emit({ phase: "running", forkSessionId: localSessionId, eventCount });
+        } catch (error) {
+          if (isOrg2TaskErrorCode(error, "ORG2_CONFLICT")) {
+            leaseLost = true;
+            return;
+          }
+          log.warn(
+            `comment task ${task.id}: in-place heartbeat failed: ${errorMessage(error)}`
+          );
+        }
+      })();
+    }, CLOUD_TASK_HEARTBEAT_MS);
+
+    try {
+      round = await runRound({
+        orgId,
+        cloudSessionId: task.sessionId,
+        localSessionId,
+        // Dedupe: the task thread's parsed reply is HELD by the round and
+        // delivered once, as the completion report reply below.
+        holdReplyForCommentId: task.commentId,
+      });
+    } catch (error) {
+      deps.clearInterval(heartbeatHandle);
+      if (leaseLost) {
+        return { kind: "lease_lost", forkSessionId: localSessionId };
+      }
+      return completeAsFailure({
+        errorKind: "run_failed",
+        error,
+        humanIntro: "In-place agent round failed while executing",
+      });
     }
-    return completeAsFailure({
-      errorKind: "run_failed",
-      error,
-      humanIntro: "In-place agent round failed while executing",
-    });
+    deps.clearInterval(heartbeatHandle);
   }
-  deps.clearInterval(heartbeatHandle);
   if (leaseLost) {
     return { kind: "lease_lost", forkSessionId: localSessionId };
   }
@@ -1166,7 +1184,7 @@ export async function runInPlaceCommentTask(
       ...(eventCount !== undefined ? { eventCount } : {}),
       durationMs: deps.now() - startedAtMs,
     },
-    reportBody: summary,
+    ...(input.priorRoundReply !== undefined ? {} : { reportBody: summary }),
   });
   if (completion.status === "lease_lost") {
     return { kind: "lease_lost", forkSessionId: localSessionId };
@@ -1210,7 +1228,18 @@ export async function runInPlaceCommentTask(
 
 const autoRunTaskIds = new Set<string>();
 
+let addressRunRekickRegistered = false;
+
+function ensureAddressRunRekick(): void {
+  if (addressRunRekickRegistered) return;
+  addressRunRekickRegistered = true;
+  registerAddressRunFinishedListener(() => {
+    kickCommentTaskRunner();
+  });
+}
+
 export function kickCommentTaskRunner(): void {
+  ensureAddressRunRekick();
   let store: ReturnType<typeof getInstrumentedStore>;
   try {
     store = getInstrumentedStore();
@@ -1232,7 +1261,16 @@ export function kickCommentTaskRunner(): void {
       if (localSessionId === null) continue;
       if (isAddressRunActive(localSessionId)) continue;
       autoRunTaskIds.add(task.id);
-      void runInPlaceCommentTask({ orgId, task, localSessionId }, deps)
+      const priorRoundReply = getLastRoundReply(localSessionId, task.commentId);
+      void runInPlaceCommentTask(
+        {
+          orgId,
+          task,
+          localSessionId,
+          ...(priorRoundReply !== undefined ? { priorRoundReply } : {}),
+        },
+        deps
+      )
         .then((outcome) => {
           log.info(`auto in-place comment task ${task.id}: ${outcome.kind}`);
         })

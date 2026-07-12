@@ -775,9 +775,13 @@
       "actionError": "Action failed — please try again",
       "unresolvedBadge_one": "{{count}} unresolved comment",
       "unresolvedBadge": "{{count}} unresolved comments",
-      "addressButton_one": "Address {{count}} comment",
-      "addressButton_other": "Address {{count}} comments",
-      "addressRunning": "Addressing comments…"
+      "addressButton": "Address comments",
+      "addressPill_one": "address {{count}} comment",
+      "addressPill_other": "address {{count}} comments",
+      "addressSelectAll": "Select all",
+      "addressConfirm_one": "Address {{count}} comment",
+      "addressConfirm_other": "Address {{count}} comments",
+      "agentAuthor": "Agent @{{name}}"
     },
     "billing": {
       "sessionExpired": "Session expired — signing you in again…",

@@ -742,9 +742,13 @@
       "actionError": "Aktion fehlgeschlagen — bitte erneut versuchen",
       "unresolvedBadge_one": "{{count}} ungelöster Kommentar",
       "unresolvedBadge": "{{count}} ungelöste Kommentare",
-      "addressButton_one": "{{count}} Kommentar bearbeiten",
-      "addressButton_other": "{{count}} Kommentare bearbeiten",
-      "addressRunning": "Kommentare werden bearbeitet…"
+      "addressButton": "Kommentare bearbeiten",
+      "addressPill_one": "{{count}} Kommentar bearbeiten",
+      "addressPill_other": "{{count}} Kommentare bearbeiten",
+      "addressSelectAll": "Alle auswählen",
+      "addressConfirm_one": "{{count}} Kommentar bearbeiten",
+      "addressConfirm_other": "{{count}} Kommentare bearbeiten",
+      "agentAuthor": "Agent @{{name}}"
     },
     "sharingFloor": {
       "label": "Minimale Freigabestufe",

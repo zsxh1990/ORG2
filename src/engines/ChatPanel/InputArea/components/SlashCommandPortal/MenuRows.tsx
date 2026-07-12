@@ -176,7 +176,7 @@ interface SlashItemRowProps {
   item: SlashItem;
   isActive: boolean;
   onMouseEnter: () => void;
-  onClick: () => void;
+  onClick: (event?: React.MouseEvent<HTMLElement>) => void;
 }
 
 export const SlashItemRow: React.FC<SlashItemRowProps> = React.memo(
