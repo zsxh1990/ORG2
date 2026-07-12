@@ -110,21 +110,52 @@ export async function readRunSummaryFromEventStore(
   return undefined;
 }
 
+export function partitionAddressReplies(
+  replies: readonly { commentId: string; body: string }[],
+  holdReplyForCommentId: string | undefined
+): { toPost: { commentId: string; body: string }[]; heldReply?: string } {
+  const toPost = replies.filter(
+    (reply) => reply.commentId !== holdReplyForCommentId
+  );
+  const held = replies.find(
+    (reply) => reply.commentId === holdReplyForCommentId
+  );
+  return {
+    toPost,
+    ...(held !== undefined ? { heldReply: held.body } : {}),
+  };
+}
+
 export interface AddressRoundInput {
   orgId: string;
   cloudSessionId: string;
   localSessionId: string;
+  /**
+   * Thread head whose parsed reply is HELD instead of posted — the caller
+   * (in-place task runner) delivers it as the task's completion report
+   * reply, so the thread never receives the same content twice.
+   */
+  holdReplyForCommentId?: string;
 }
 
 export type AddressRoundResult =
   | { status: "skipped_active" }
   | { status: "no_threads" }
-  | { status: "ran"; threadCount: number; replyCount: number; summary: string };
+  | {
+      status: "ran";
+      threadCount: number;
+      /** Replies actually POSTED (a held reply is not counted). */
+      replyCount: number;
+      summary: string;
+      /** The held thread's parsed reply body, when one was produced. */
+      heldReply?: string;
+    };
 
 export async function runAddressCommentsRound(
   input: AddressRoundInput
 ): Promise<AddressRoundResult> {
-  const { orgId, cloudSessionId, localSessionId } = input;
+  const { orgId, cloudSessionId, localSessionId, holdReplyForCommentId } =
+    input;
   if (isAddressRunActive(localSessionId)) return { status: "skipped_active" };
   setAddressRunActive(localSessionId, true);
   try {
@@ -172,7 +203,11 @@ export async function runAddressCommentsRound(
         },
       ];
     }
-    for (const reply of replies) {
+    const { toPost, heldReply } = partitionAddressReplies(
+      replies,
+      holdReplyForCommentId
+    );
+    for (const reply of toPost) {
       const replyToken = await freshAccessToken();
       await addSessionComment(replyToken, {
         orgId,
@@ -183,13 +218,14 @@ export async function runAddressCommentsRound(
     }
     broadcastCommentsChanged(orgId, cloudSessionId);
     log.info(
-      `address round on ${localSessionId}: ${threads.length} thread(s), ${replies.length} repl(ies)`
+      `address round on ${localSessionId}: ${threads.length} thread(s), ${toPost.length} posted repl(ies)${heldReply !== undefined ? ", 1 held" : ""}`
     );
     return {
       status: "ran",
       threadCount: threads.length,
-      replyCount: replies.length,
+      replyCount: toPost.length,
       summary,
+      ...(heldReply !== undefined ? { heldReply } : {}),
     };
   } finally {
     setAddressRunActive(localSessionId, false);

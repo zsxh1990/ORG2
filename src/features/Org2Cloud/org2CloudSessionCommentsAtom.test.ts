@@ -10,6 +10,7 @@ import {
   decideSessionCommentsFetch,
   findNewerEngineTaskSignature,
   findTaskForThread,
+  getThreadResolution,
   groupCommentThreads,
   insertComment,
   isThreadResolved,
@@ -207,6 +208,34 @@ describe("isThreadResolved (resolved filtering)", () => {
     expect(isThreadResolved(resolved)).toBe(true);
     // Reply state never affects thread resolution.
     expect(resolved.replies).toHaveLength(1);
+  });
+});
+
+describe("getThreadResolution", () => {
+  it("null while active, verdict when resolved", () => {
+    const active = groupCommentThreads([comment({ id: "c1" })], null)
+      .sessionLevel[0];
+    expect(getThreadResolution(active)).toBeNull();
+
+    const wontFix = groupCommentThreads(
+      [
+        comment({
+          id: "c2",
+          resolvedAt: "2026-07-11T06:00:00Z",
+          resolution: "wont_fix",
+        }),
+      ],
+      null
+    ).sessionLevel[0];
+    expect(getThreadResolution(wontFix)).toBe("wont_fix");
+  });
+
+  it("a pre-delta resolved stamp without a verdict reads as 'resolved'", () => {
+    const legacy = groupCommentThreads(
+      [comment({ id: "c3", resolvedAt: "2026-07-11T06:00:00Z" })],
+      null
+    ).sessionLevel[0];
+    expect(getThreadResolution(legacy)).toBe("resolved");
   });
 });
 

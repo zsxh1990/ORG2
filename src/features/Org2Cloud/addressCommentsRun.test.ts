@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { AddressableThread } from "./addressComments";
-import { attachAnchorExcerpts } from "./addressCommentsRun";
+import {
+  attachAnchorExcerpts,
+  partitionAddressReplies,
+} from "./addressCommentsRun";
 import type { CloudSessionComment } from "./org2CloudCommentsClient";
 
 vi.mock("@src/engines/SessionCore/services/SessionService", () => ({
@@ -75,5 +78,35 @@ describe("attachAnchorExcerpts", () => {
 
     expect(original.anchorExcerpt).toBeUndefined();
     expect(result[0]).not.toBe(original);
+  });
+});
+
+describe("partitionAddressReplies", () => {
+  const replies = [
+    { commentId: "c-1", body: "reply one" },
+    { commentId: "c-2", body: "reply two" },
+  ];
+
+  it("holds the task thread's reply and posts the rest", () => {
+    const { toPost, heldReply } = partitionAddressReplies(replies, "c-1");
+    expect(toPost).toEqual([{ commentId: "c-2", body: "reply two" }]);
+    expect(heldReply).toBe("reply one");
+  });
+
+  it("posts everything when no hold is requested or nothing matches", () => {
+    expect(partitionAddressReplies(replies, undefined)).toEqual({
+      toPost: replies,
+    });
+    expect(partitionAddressReplies(replies, "c-none")).toEqual({
+      toPost: replies,
+    });
+  });
+
+  it("holds the fallback single reply when it targets the held thread", () => {
+    const fallback = [{ commentId: "c-task", body: "whole-run summary" }];
+    expect(partitionAddressReplies(fallback, "c-task")).toEqual({
+      toPost: [],
+      heldReply: "whole-run summary",
+    });
   });
 });

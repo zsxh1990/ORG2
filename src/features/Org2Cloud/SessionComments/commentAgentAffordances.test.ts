@@ -7,7 +7,6 @@ import {
   AGENT_COMPOSER_PREFIX,
   detectAgentPrefix,
   isLiveTaskState,
-  resolvePendingAgentOffer,
   threadsHaveLiveAgentTask,
 } from "./commentAgentAffordances";
 
@@ -136,50 +135,5 @@ describe("threadsHaveLiveAgentTask — turn badge predicate", () => {
         lookup({ "r-1": task({ commentId: "r-1" }) })
       )
     ).toBe(false);
-  });
-});
-
-describe("resolvePendingAgentOffer — post-submit offer gate", () => {
-  const base = {
-    offerCommentId: "c-1",
-    threads: [thread("c-1")],
-    canRunTasks: true,
-    taskForThread: lookup({}),
-  };
-
-  it("offers for a live, never-promoted head", () => {
-    expect(resolvePendingAgentOffer(base)).toBe("c-1");
-  });
-
-  it("null without an offer or without a task surface", () => {
-    expect(
-      resolvePendingAgentOffer({ ...base, offerCommentId: null })
-    ).toBeNull();
-    expect(
-      resolvePendingAgentOffer({ ...base, canRunTasks: false })
-    ).toBeNull();
-  });
-
-  it("retires once the thread has a task (any create path)", () => {
-    expect(
-      resolvePendingAgentOffer({
-        ...base,
-        taskForThread: lookup({ "c-1": task({ commentId: "c-1" }) }),
-      })
-    ).toBeNull();
-  });
-
-  it("retires when the offered comment is deleted (tombstoned or dropped)", () => {
-    // Tombstoned head still rendered inside a live thread…
-    const tombstoned: CommentThread = {
-      top: { ...comment("c-1"), deletedAt: "2026-07-08T10:00:00Z", body: "" },
-      replies: [comment("r-1")],
-    };
-    expect(
-      resolvePendingAgentOffer({ ...base, threads: [tombstoned] })
-    ).toBeNull();
-    // …and a fully-dropped thread (every member tombstoned): create would
-    // ORG2_NOT_FOUND, so the offer must not invite repeat failures.
-    expect(resolvePendingAgentOffer({ ...base, threads: [] })).toBeNull();
   });
 });

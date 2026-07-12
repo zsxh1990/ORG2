@@ -214,6 +214,70 @@ describe("resolveSessionComment", () => {
     await resolveSessionComment("jwt-1", "org-1", "comment-1", false);
     expect(lastBody().p_resolved).toBe(false);
   });
+
+  it("omits p_resolution for a plain resolve (pre-delta compatible)", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true }));
+    await resolveSessionComment(
+      "jwt-1",
+      "org-1",
+      "comment-1",
+      true,
+      "resolved"
+    );
+    expect(lastBody()).toEqual({
+      p_org_id: "org-1",
+      p_comment_id: "comment-1",
+      p_resolved: true,
+    });
+  });
+
+  it("sends p_resolution for wont_fix", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true }));
+    await resolveSessionComment(
+      "jwt-1",
+      "org-1",
+      "comment-1",
+      true,
+      "wont_fix"
+    );
+    expect(lastBody()).toEqual({
+      p_org_id: "org-1",
+      p_comment_id: "comment-1",
+      p_resolved: true,
+      p_resolution: "wont_fix",
+    });
+  });
+
+  it("degrades wont_fix to a plain resolve on a signature-mismatch 404", async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({ message: "Could not find the function" }, 404)
+      )
+      .mockResolvedValueOnce(jsonResponse({ ok: true }));
+    await resolveSessionComment(
+      "jwt-1",
+      "org-1",
+      "comment-1",
+      true,
+      "wont_fix"
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(lastBody()).toEqual({
+      p_org_id: "org-1",
+      p_comment_id: "comment-1",
+      p_resolved: true,
+    });
+  });
+
+  it("does not retry a non-404 wont_fix failure", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ message: "ORG2_FORBIDDEN" }, 403)
+    );
+    await expect(
+      resolveSessionComment("jwt-1", "org-1", "comment-1", true, "wont_fix")
+    ).rejects.toMatchObject({ code: "ORG2_FORBIDDEN" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("listSessionComments", () => {
@@ -249,6 +313,24 @@ describe("listSessionComments", () => {
     expect(comments[1].body).toBe("");
     expect(comments[1].deletedAt).toBe("2026-07-07T10:10:00.000Z");
     expect(comments[1].resolvedAt).toBe("2026-07-07T10:07:00.000Z");
+    // Pre-delta wire (no `resolution` key) ⇒ undefined.
+    expect(comments[1].resolution).toBeUndefined();
+  });
+
+  it("parses the resolution verdict when present", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        comments: [
+          {
+            ...WIRE_COMMENT,
+            resolvedAt: "2026-07-11T10:00:00.000Z",
+            resolution: "wont_fix",
+          },
+        ],
+      })
+    );
+    const { comments } = await listSessionComments("jwt-1", "org-1", "sess-1");
+    expect(comments[0].resolution).toBe("wont_fix");
   });
 
   it("defaults absent comments AND tasks arrays (pre-0002 backend)", async () => {

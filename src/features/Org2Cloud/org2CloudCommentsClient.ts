@@ -170,6 +170,11 @@ const CloudSessionCommentWireSchema = z.object({
     .nullish()
     .transform((value) => value ?? undefined)
     .optional(),
+  resolution: z
+    .enum(["resolved", "wont_fix"])
+    .nullish()
+    .transform((value) => value ?? undefined)
+    .optional(),
   /**
    * 0002 discriminator; absent on pre-0002 backends ⇒ undefined ⇒ 'user'
    * semantics. `agent_report` is written ONLY by the complete RPC's
@@ -273,6 +278,8 @@ export async function deleteSessionComment(
   });
 }
 
+export type CloudCommentResolution = "resolved" | "wont_fix";
+
 /**
  * Top-level only; thread author OR session owner OR org admin. Idempotent
  * both ways (`resolved` sets, `!resolved` clears). Resolution stays
@@ -282,13 +289,28 @@ export async function resolveSessionComment(
   accessToken: string,
   orgId: string,
   commentId: string,
-  resolved: boolean
+  resolved: boolean,
+  resolution?: CloudCommentResolution
 ): Promise<void> {
-  await callCommentRpc("cloud_resolve_session_comment", accessToken, {
+  const base = {
     p_org_id: orgId,
     p_comment_id: commentId,
     p_resolved: resolved,
-  });
+  };
+  if (resolved && resolution === "wont_fix") {
+    try {
+      await callCommentRpc("cloud_resolve_session_comment", accessToken, {
+        ...base,
+        p_resolution: resolution,
+      });
+      return;
+    } catch (error) {
+      if (!(error instanceof Org2CloudCommentError) || error.status !== 404) {
+        throw error;
+      }
+    }
+  }
+  await callCommentRpc("cloud_resolve_session_comment", accessToken, base);
 }
 
 export interface SessionCommentsListing {

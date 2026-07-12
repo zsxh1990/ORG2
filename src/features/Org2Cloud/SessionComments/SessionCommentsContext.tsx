@@ -74,7 +74,10 @@ import {
 } from "../org2CloudCommentTasksClient";
 import type { CloudCommentTask } from "../org2CloudCommentTasksClient";
 import { broadcastCommentsChanged } from "../org2CloudCommentsBus";
-import type { CloudSessionComment } from "../org2CloudCommentsClient";
+import type {
+  CloudCommentResolution,
+  CloudSessionComment,
+} from "../org2CloudCommentsClient";
 import { org2CloudOrgsAtom } from "../org2CloudOrgsAtom";
 import { org2CloudRemoteSessionsAtom } from "../org2CloudRemoteSessionsAtom";
 import {
@@ -158,7 +161,11 @@ export interface SessionCommentsContextValue {
   unresolvedThreadCount: number;
   editComment: (commentId: string, body: string) => Promise<void>;
   deleteComment: (commentId: string) => Promise<void>;
-  resolveComment: (commentId: string, resolved: boolean) => Promise<void>;
+  resolveComment: (
+    commentId: string,
+    resolved: boolean,
+    resolution?: CloudCommentResolution
+  ) => Promise<void>;
 
   // ---- Agent tasks (0002, agent-pickup design §4 items 1+4) ------------
   /** The thread head's task (UNIQUE comment_id ⇒ at most one). */

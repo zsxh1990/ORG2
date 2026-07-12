@@ -1116,6 +1116,9 @@ export async function runInPlaceCommentTask(
       orgId,
       cloudSessionId: task.sessionId,
       localSessionId,
+      // Dedupe: the task thread's parsed reply is HELD by the round and
+      // delivered once, as the completion report reply below.
+      holdReplyForCommentId: task.commentId,
     });
   } catch (error) {
     deps.clearInterval(heartbeatHandle);
@@ -1143,11 +1146,12 @@ export async function runInPlaceCommentTask(
     .catch(() => undefined);
   const summary = boundSummary(
     round.status === "ran"
-      ? round.replyCount > 0
-        ? `Addressed ${round.threadCount} comment thread(s) in place; posted ${round.replyCount} repl${round.replyCount === 1 ? "y" : "ies"} below.`
-        : round.summary.trim().length > 0
-          ? round.summary.trim()
-          : `Addressed ${round.threadCount} comment thread(s) in place on the owning session; no closing summary was found in the transcript.`
+      ? (round.heldReply ??
+          (round.replyCount > 0
+            ? `Addressed ${round.threadCount} comment thread(s) in place; posted ${round.replyCount} repl${round.replyCount === 1 ? "y" : "ies"} below.`
+            : round.summary.trim().length > 0
+              ? round.summary.trim()
+              : `Addressed ${round.threadCount} comment thread(s) in place on the owning session; no closing summary was found in the transcript.`))
       : "No unresolved comment threads remained when the agent run started."
   );
   const completion = await tryComplete(deps, {

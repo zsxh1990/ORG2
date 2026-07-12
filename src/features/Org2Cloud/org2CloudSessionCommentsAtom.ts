@@ -38,6 +38,7 @@ import {
   org2CloudCommentsSignalAtom,
 } from "./org2CloudCommentsBus";
 import {
+  type CloudCommentResolution,
   type CloudSessionComment,
   addSessionComment,
   deleteSessionComment,
@@ -321,6 +322,13 @@ export function isThreadResolved(thread: CommentThread): boolean {
   return Boolean(thread.top.resolvedAt);
 }
 
+export function getThreadResolution(
+  thread: CommentThread
+): CloudCommentResolution | null {
+  if (!thread.top.resolvedAt) return null;
+  return thread.top.resolution ?? "resolved";
+}
+
 /** Live (non-tombstone) comments across the given threads — badge counts. */
 export function countLiveComments(threads: readonly CommentThread[]): number {
   let count = 0;
@@ -400,7 +408,11 @@ export interface UseSessionCommentsResult {
   addComment: (input: AddCommentInput) => Promise<CloudSessionComment>;
   editComment: (commentId: string, body: string) => Promise<void>;
   deleteComment: (commentId: string) => Promise<void>;
-  resolveComment: (commentId: string, resolved: boolean) => Promise<void>;
+  resolveComment: (
+    commentId: string,
+    resolved: boolean,
+    resolution?: CloudCommentResolution
+  ) => Promise<void>;
 }
 
 /**
@@ -683,13 +695,24 @@ export function useSessionComments(
   );
 
   const resolveComment = useCallback(
-    async (commentId: string, resolved: boolean): Promise<void> => {
+    async (
+      commentId: string,
+      resolved: boolean,
+      resolution?: CloudCommentResolution
+    ): Promise<void> => {
       if (!orgId || !key) throw new Error("no cloud comment target");
       const accessToken = await withFreshToken();
-      await resolveSessionComment(accessToken, orgId, commentId, resolved);
+      await resolveSessionComment(
+        accessToken,
+        orgId,
+        commentId,
+        resolved,
+        resolution
+      );
       patchEntry(key, (comments) =>
         patchComment(comments, commentId, {
           resolvedAt: resolved ? new Date().toISOString() : undefined,
+          resolution: resolved ? (resolution ?? "resolved") : undefined,
         })
       );
       if (sessionId) broadcastCommentsChanged(orgId, sessionId);

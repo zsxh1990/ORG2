@@ -61,25 +61,3 @@ export function threadsHaveLiveAgentTask(
     return task !== undefined && isLiveTaskState(task.state);
   });
 }
-
-/**
- * Post-submit "Have an agent address this" gate (design §4 item 2). The
- * offer retires when a task exists for the comment (created here, via the
- * card's Assign, or discovered by a refetch) — AND when the comment itself
- * is no longer live: a tombstoned or fully-dropped head can't be promoted
- * (create would ORG2_NOT_FOUND), so a surviving offer would only invite
- * repeat failures. Returns the comment id to offer for, or null.
- */
-export function resolvePendingAgentOffer(params: {
-  offerCommentId: string | null;
-  threads: readonly CommentThread[];
-  canRunTasks: boolean;
-  taskForThread: (commentId: string) => CloudCommentTask | undefined;
-}): string | null {
-  const { offerCommentId, threads, canRunTasks, taskForThread } = params;
-  if (!offerCommentId || !canRunTasks) return null;
-  const head = threads.find((thread) => thread.top.id === offerCommentId)?.top;
-  if (!head || head.deletedAt) return null;
-  if (taskForThread(offerCommentId) !== undefined) return null;
-  return offerCommentId;
-}

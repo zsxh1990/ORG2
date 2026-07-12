@@ -977,6 +977,7 @@ describe("in-place run (locally owned writable session)", () => {
       orgId: ORG_ID,
       cloudSessionId: SOURCE_SESSION_ID,
       localSessionId: SOURCE_SESSION_ID,
+      holdReplyForCommentId: taskFixture().commentId,
     });
     expect(deps.completeCommentTask).toHaveBeenCalledWith(
       "jwt-fresh",
@@ -988,6 +989,34 @@ describe("in-place run (locally owned writable session)", () => {
       })
     );
     expect(deps.onReportComment).toHaveBeenCalledWith(REPORT_COMMENT);
+  });
+
+  it("reports the task thread's HELD parsed reply as the completion body (dedupe)", async () => {
+    const deps = buildInPlaceDeps();
+    deps.runAddressRound.mockResolvedValueOnce({
+      status: "ran",
+      threadCount: 2,
+      replyCount: 1,
+      summary: "Round summary.",
+      heldReply: "Fixed the null check on the task's own thread.",
+    });
+
+    const outcome = await runInPlaceCommentTask(
+      { orgId: ORG_ID, task: taskFixture(), localSessionId: SOURCE_SESSION_ID },
+      deps
+    );
+
+    expect(outcome).toMatchObject({
+      kind: "completed",
+      ok: true,
+      summary: "Fixed the null check on the task's own thread.",
+    });
+    expect(deps.completeCommentTask).toHaveBeenCalledWith(
+      "jwt-fresh",
+      expect.objectContaining({
+        reportBody: "Fixed the null check on the task's own thread.",
+      })
+    );
   });
 
   it("aborts with 'already_claimed' on claim ORG2_CONFLICT before the round", async () => {

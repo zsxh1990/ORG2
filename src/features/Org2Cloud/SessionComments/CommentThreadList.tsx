@@ -3,11 +3,12 @@
  * turn-anchored inline panels and the session-level notes dialog (design
  * session-comments-design-0707 §4).
  *
- * PR-review semantics: flat threads (top-level + one reply level),
- * resolve/unresolve on thread heads, edit gated to the author, delete to
- * author/org-admin, tombstones rendered as "comment deleted" so reply
- * chains keep their anchor. The anchor itself (event id / session-level)
- * is baked into `onAdd` by the caller — this component never sees it.
+ * PR-review semantics: flat threads (top-level + one reply level), a
+ * three-state status on thread heads (Active / Resolved / Won't fix), edit
+ * gated to the author, delete to author/org-admin, tombstones rendered as
+ * "comment deleted" so reply chains keep their anchor. The anchor itself
+ * (event id / session-level) is baked into `onAdd` by the caller — this
+ * component never sees it.
  *
  * Draft restore (design §4 non-goals): composers clear ONLY on a
  * successful add/edit — a failed RPC keeps the text in place and surfaces
@@ -15,19 +16,15 @@
  * cancel-restore pattern (no cross-component atom needed: the composer
  * state never left this component).
  *
- * 0002 (agent-pickup design §4 item 2): thread heads compose in
- * `CommentTaskCard` (which consumes the context itself — null context ⇒
- * nothing, so the header notes dialog and non-cloud surfaces stay
- * untouched); `kind='agent_report'` replies swap the author name for the
- * robot attribution badge (tombstone/edit rules UNCHANGED — reports are
- * ordinary comments authored by the runner); the TOP-LEVEL composer runs
- * literal `@agent ` prefix detection COMMENT-FIRST (post verbatim through
- * the untouched add path, then create the task — a failed create leaves a
- * normal comment whose head still shows Assign; create is idempotent per
- * comment, so retry is safe) and otherwise parks the one-shot "Have an
- * agent address this" post-submit affordance.
+ * Agent surface (2026-07-11 rework): follow-ups run IN PLACE on the owning
+ * session, so the per-thread task chrome is gone. What remains: the literal
+ * `@agent ` prefix on the TOP-LEVEL composer creates the pickup task
+ * silently (comment-first — post verbatim through the untouched add path,
+ * then create; create is idempotent per comment), `kind='agent_report'`
+ * replies render as ordinary replies with a tiny agent affix, and a thread
+ * whose task/run is live shows one minimal "Agent is addressing…" line.
  */
-import { Bot, Check, Pencil, RotateCcw, Trash2, X } from "lucide-react";
+import { Bot, Check, Loader2, Pencil, Trash2 } from "lucide-react";
 import React, { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -39,18 +36,30 @@ import { formatRelativeTime } from "@src/util/time/formatRelativeTime";
 
 import {
   CLOUD_COMMENT_MAX_BODY_LENGTH,
+  type CloudCommentResolution,
   type CloudSessionComment,
 } from "../org2CloudCommentsClient";
 import {
   type CommentThread,
+  getThreadResolution,
   isThreadResolved,
 } from "../org2CloudSessionCommentsAtom";
-import CommentTaskCard from "./CommentTaskCard";
 import { useSessionCommentsContext } from "./SessionCommentsContext";
-import {
-  detectAgentPrefix,
-  resolvePendingAgentOffer,
-} from "./commentAgentAffordances";
+import { detectAgentPrefix } from "./commentAgentAffordances";
+
+export type CommentThreadStatus = "active" | CloudCommentResolution;
+
+const THREAD_STATUS_OPTIONS: readonly CommentThreadStatus[] = [
+  "active",
+  "resolved",
+  "wont_fix",
+];
+
+const THREAD_STATUS_LABEL_KEYS: Record<CommentThreadStatus, string> = {
+  active: "cloud.comments.statusActive",
+  resolved: "cloud.comments.resolved",
+  wont_fix: "cloud.comments.wontFix",
+};
 
 export interface CommentThreadListProps {
   threads: CommentThread[];
@@ -66,9 +75,9 @@ export interface CommentThreadListProps {
   emptyLabel?: string;
   /**
    * Resolves with the created row when the caller's add path returns it
-   * (context surfaces do) — the `@agent ` prefix and the post-submit
-   * affordance need the new comment's id. Undefined = row unknown; both
-   * agent affordances silently skip (comment-first, never comment-blocking).
+   * (context surfaces do) — the `@agent ` prefix needs the new comment's
+   * id. Undefined = row unknown; the prefix silently skips (comment-first,
+   * never comment-blocking).
    */
   onAdd: (
     body: string,
@@ -76,7 +85,11 @@ export interface CommentThreadListProps {
   ) => Promise<CloudSessionComment | undefined>;
   onEdit: (commentId: string, body: string) => Promise<void>;
   onDelete: (commentId: string) => Promise<void>;
-  onResolve: (commentId: string, resolved: boolean) => Promise<void>;
+  onResolve: (
+    commentId: string,
+    resolved: boolean,
+    resolution?: CloudCommentResolution
+  ) => Promise<void>;
 }
 
 interface ComposerProps {
@@ -166,25 +179,26 @@ const CommentComposer: React.FC<ComposerProps> = ({
 interface CommentRowProps {
   comment: CloudSessionComment;
   isReply: boolean;
-  resolved: boolean;
+  /** Thread-head verdict; null = active (and always null on replies). */
+  resolution: CloudCommentResolution | null;
   viewerUserId: string | null;
   viewerIsAdmin: boolean;
   busy: boolean;
   onEdit: (commentId: string, body: string) => Promise<void>;
   onDelete: (commentId: string) => Promise<void>;
-  onResolve?: (resolved: boolean) => Promise<void>;
+  onSetStatus?: (status: CommentThreadStatus) => Promise<void>;
 }
 
 const CommentRow: React.FC<CommentRowProps> = ({
   comment,
   isReply,
-  resolved,
+  resolution,
   viewerUserId,
   viewerIsAdmin,
   busy,
   onEdit,
   onDelete,
-  onResolve,
+  onSetStatus,
 }) => {
   const { t } = useTranslation("navigation");
   const [editing, setEditing] = useState(false);
@@ -198,6 +212,7 @@ const CommentRow: React.FC<CommentRowProps> = ({
   const canEdit = isAuthor && !isTombstone;
   const canDelete = (isAuthor || viewerIsAdmin) && !isTombstone;
   const anyBusy = busy || rowBusy;
+  const currentStatus: CommentThreadStatus = resolution ?? "active";
 
   const run = useCallback(
     async (operation: () => Promise<void>, errorKey: string) => {
@@ -235,23 +250,16 @@ const CommentRow: React.FC<CommentRowProps> = ({
       data-testid="session-comment-row"
     >
       <div className="flex items-center gap-1.5 text-[11px] leading-none">
-        {comment.kind === "agent_report" ? (
-          // Robot attribution badge (design §4 item 2) — replaces the bare
-          // author name; everything else (tombstone, edit, delete gating)
-          // treats the report as an ordinary comment by the runner.
+        <span className="max-w-[140px] truncate font-medium text-text-2">
+          {comment.authorDisplayName ?? comment.authorUserId}
+        </span>
+        {comment.kind === "agent_report" && (
           <span
-            className="inline-flex max-w-[180px] items-center gap-1 truncate rounded-full bg-fill-2 px-1.5 py-0.5 font-medium text-text-2"
-            data-testid="comment-agent-report-badge"
+            className="inline-flex items-center gap-0.5 rounded-full bg-fill-2 px-1 py-0.5 font-medium text-text-3"
+            data-testid="comment-agent-affix"
           >
-            <Bot size={10} strokeWidth={2} className="shrink-0" />
-            {t("cloud.comments.task.agentReportBadge", {
-              name: comment.authorDisplayName ?? comment.authorUserId,
-              defaultValue: "Agent · run by @{{name}}",
-            })}
-          </span>
-        ) : (
-          <span className="max-w-[140px] truncate font-medium text-text-2">
-            {comment.authorDisplayName ?? comment.authorUserId}
+            <Bot size={9} strokeWidth={2} className="shrink-0" />
+            {t("cloud.comments.agentAffix", { defaultValue: "agent" })}
           </span>
         )}
         <span className="text-text-3">
@@ -262,46 +270,53 @@ const CommentRow: React.FC<CommentRowProps> = ({
             ({t("cloud.comments.editedMarker")})
           </span>
         )}
-        {!isReply && resolved && (
-          <span className="inline-flex items-center gap-0.5 text-success-6">
+        {!isReply && resolution === "resolved" && (
+          <span
+            className="inline-flex items-center gap-0.5 text-success-6"
+            data-testid="session-comment-resolved-marker"
+          >
             <Check size={10} strokeWidth={2.5} />
             {t("cloud.comments.resolved")}
           </span>
         )}
+        {!isReply && resolution === "wont_fix" && (
+          <span
+            className="inline-flex items-center gap-0.5 text-text-3"
+            data-testid="session-comment-wontfix-marker"
+          >
+            {t("cloud.comments.wontFix", { defaultValue: "Won't fix" })}
+          </span>
+        )}
         <span className="ml-auto inline-flex items-center gap-0.5 opacity-0 transition-opacity group-hover/commentrow:opacity-100">
-          {!isReply && onResolve && !resolved && (
-            <Tooltip content={t("cloud.comments.resolve")} framedPanel>
-              <Button
-                htmlType="button"
-                variant="tertiary"
-                size="mini"
-                iconOnly
-                disabled={anyBusy}
-                aria-label={t("cloud.comments.resolve")}
-                data-testid="session-comment-resolve"
-                icon={<Check size={12} strokeWidth={2} />}
-                onClick={() =>
-                  void run(() => onResolve(true), "cloud.comments.actionError")
-                }
-              />
-            </Tooltip>
-          )}
-          {!isReply && onResolve && resolved && (
-            <Tooltip content={t("cloud.comments.unresolve")} framedPanel>
-              <Button
-                htmlType="button"
-                variant="tertiary"
-                size="mini"
-                iconOnly
-                disabled={anyBusy}
-                aria-label={t("cloud.comments.unresolve")}
-                data-testid="session-comment-unresolve"
-                icon={<RotateCcw size={12} strokeWidth={2} />}
-                onClick={() =>
-                  void run(() => onResolve(false), "cloud.comments.actionError")
-                }
-              />
-            </Tooltip>
+          {!isReply && onSetStatus && (
+            <span
+              className="inline-flex items-center overflow-hidden rounded border border-border-2"
+              data-testid="session-comment-status"
+            >
+              {THREAD_STATUS_OPTIONS.map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  disabled={anyBusy}
+                  aria-pressed={status === currentStatus}
+                  data-testid={`session-comment-status-${status}`}
+                  className={`px-1.5 py-0.5 text-[10px] leading-none transition-colors ${
+                    status === currentStatus
+                      ? "bg-fill-2 font-medium text-text-1"
+                      : "text-text-3 hover:bg-fill-1 hover:text-text-1"
+                  }`}
+                  onClick={() => {
+                    if (status === currentStatus) return;
+                    void run(
+                      () => onSetStatus(status),
+                      "cloud.comments.actionError"
+                    );
+                  }}
+                >
+                  {t(THREAD_STATUS_LABEL_KEYS[status])}
+                </button>
+              ))}
+            </span>
           )}
           {canEdit && (
             <Tooltip content={t("cloud.comments.edit")} framedPanel>
@@ -409,32 +424,57 @@ const ThreadBlock: React.FC<ThreadBlockProps> = ({
   onResolve,
 }) => {
   const { t } = useTranslation("navigation");
+  const context = useSessionCommentsContext();
   const [replying, setReplying] = useState(false);
-  const resolved = isThreadResolved(thread);
+  const resolution = getThreadResolution(thread);
+
+  const task = context?.taskForThread(thread.top.id);
+  const agentBusy = Boolean(
+    (task &&
+      (context?.activeTaskRuns[task.id] !== undefined ||
+        ((task.state === "claimed" || task.state === "running") &&
+          !task.leaseExpired))) ||
+    (context?.addressRunActive && resolution === null)
+  );
+
+  const setStatus = useCallback(
+    (status: CommentThreadStatus): Promise<void> =>
+      status === "active"
+        ? onResolve(thread.top.id, false)
+        : onResolve(thread.top.id, true, status),
+    [onResolve, thread.top.id]
+  );
 
   return (
     <div className="flex flex-col gap-2 rounded-md border border-border-1 bg-bg-2 px-2.5 py-2">
       <CommentRow
         comment={thread.top}
         isReply={false}
-        resolved={resolved}
+        resolution={resolution}
         viewerUserId={viewerUserId}
         viewerIsAdmin={viewerIsAdmin}
         busy={false}
         onEdit={onEdit}
         onDelete={onDelete}
-        onResolve={(nextResolved) => onResolve(thread.top.id, nextResolved)}
+        onSetStatus={setStatus}
       />
-      {/* Thread-head agent-task chrome (design §4 items 1+2). The card
-          consumes the context itself: null context (header notes dialog,
-          non-cloud surfaces) renders nothing. */}
-      <CommentTaskCard thread={thread} />
+      {agentBusy && (
+        <div
+          className="flex items-center gap-1.5 text-[11px] text-text-3"
+          data-testid="comment-thread-agent-busy"
+        >
+          <Loader2 size={12} strokeWidth={2} className="animate-spin" />
+          {t("cloud.comments.agentAddressing", {
+            defaultValue: "Agent is addressing…",
+          })}
+        </div>
+      )}
       {thread.replies.map((reply) => (
         <CommentRow
           key={reply.id}
           comment={reply}
           isReply
-          resolved={false}
+          resolution={null}
           viewerUserId={viewerUserId}
           viewerIsAdmin={viewerIsAdmin}
           busy={false}
@@ -487,11 +527,6 @@ const CommentThreadList: React.FC<CommentThreadListProps> = ({
   const { t } = useTranslation("navigation");
   const context = useSessionCommentsContext();
   const [showResolved, setShowResolved] = useState(false);
-  /** Head id of the last composed top-level comment awaiting the offer. */
-  const [agentOfferCommentId, setAgentOfferCommentId] = useState<string | null>(
-    null
-  );
-  const [agentOfferBusy, setAgentOfferBusy] = useState(false);
 
   const openThreads = threads.filter((thread) => !isThreadResolved(thread));
   const resolvedThreads = threads.filter(isThreadResolved);
@@ -502,72 +537,37 @@ const CommentThreadList: React.FC<CommentThreadListProps> = ({
       const comment = await onAdd(body);
       // Beyond here the comment IS posted — never throw (a throw would
       // trigger the composer's draft restore for a send that succeeded).
-      setAgentOfferCommentId(null);
       if (!comment || comment.parentId) return;
+      if (!detectAgentPrefix(body)) return;
       if (!createTask || !context?.canRunTasks) {
-        if (detectAgentPrefix(body)) {
-          // No task surface here (header notes dialog mounts outside the
-          // provider; or no cloud sign-in): the advertised `@agent ` sugar
-          // must not be SILENTLY inert — the comment posted verbatim, say
-          // that no agent was assigned instead of letting the user believe
-          // one was.
-          Message.info(
-            t("cloud.comments.task.assignUnavailableHere", {
-              defaultValue:
-                "Comment posted — agent assignment isn't available in this view",
-            })
-          );
-        }
+        // No task surface here (header notes dialog mounts outside the
+        // provider; or no cloud sign-in): the advertised `@agent ` sugar
+        // must not be SILENTLY inert — the comment posted verbatim, say
+        // that no agent was assigned instead of letting the user believe
+        // one was.
+        Message.info(
+          t("cloud.comments.task.assignUnavailableHere", {
+            defaultValue:
+              "Comment posted — agent assignment isn't available in this view",
+          })
+        );
         return;
       }
-      if (detectAgentPrefix(body)) {
-        // Comment-first (design §4 item 2): the body landed VERBATIM above,
-        // so a failed create degrades to a normal thread whose head still
-        // shows Assign — and create is idempotent per comment (retry-safe).
-        try {
-          await createTask(comment.id);
-        } catch {
-          Message.warning(
-            t("cloud.comments.task.assignFailed", {
-              defaultValue:
-                "Comment posted, but assigning the agent failed — retry from the thread",
-            })
-          );
-        }
-      } else {
-        // Capture intent at the moment it exists (post-submit affordance).
-        setAgentOfferCommentId(comment.id);
+      // Comment-first (design §4 item 2): the body landed VERBATIM above,
+      // so a failed create degrades to a normal thread — and create is
+      // idempotent per comment (retry-safe by re-sending `@agent `).
+      try {
+        await createTask(comment.id);
+      } catch {
+        Message.warning(
+          t("cloud.comments.task.assignFailed", {
+            defaultValue: "Comment posted, but assigning the agent failed",
+          })
+        );
       }
     },
     [onAdd, createTask, context?.canRunTasks, t]
   );
-
-  const assignFromOffer = useCallback(
-    async (commentId: string): Promise<void> => {
-      if (!createTask || agentOfferBusy) return;
-      setAgentOfferBusy(true);
-      try {
-        await createTask(commentId);
-        setAgentOfferCommentId(null);
-      } catch {
-        Message.error(t("cloud.comments.actionError"));
-      } finally {
-        setAgentOfferBusy(false);
-      }
-    },
-    [createTask, agentOfferBusy, t]
-  );
-
-  // The offer self-retires once the thread has a task (created here, via
-  // the card's Assign, or discovered by a refetch) AND when its comment
-  // stops being live (deleted heads can't be promoted) — no duplicate
-  // paths, no offers pointing at tombstones.
-  const pendingAgentOffer = resolvePendingAgentOffer({
-    offerCommentId: agentOfferCommentId,
-    threads,
-    canRunTasks: Boolean(context?.canRunTasks),
-    taskForThread: context?.taskForThread ?? (() => undefined),
-  });
 
   const composer = showComposer ? (
     <CommentComposer
@@ -629,36 +629,6 @@ const CommentThreadList: React.FC<CommentThreadListProps> = ({
         ) : (
           composer
         ))}
-      {pendingAgentOffer && (
-        <div
-          className="flex items-center gap-1 self-start"
-          data-testid="comment-task-post-submit-offer"
-        >
-          <Button
-            htmlType="button"
-            variant="tertiary"
-            size="mini"
-            loading={agentOfferBusy}
-            icon={<Bot size={12} strokeWidth={2} />}
-            onClick={() => void assignFromOffer(pendingAgentOffer)}
-          >
-            {t("cloud.comments.task.postSubmitOffer", {
-              defaultValue: "Have an agent address this",
-            })}
-          </Button>
-          <Button
-            htmlType="button"
-            variant="tertiary"
-            size="mini"
-            iconOnly
-            aria-label={t("cloud.comments.task.postSubmitDismiss", {
-              defaultValue: "Dismiss",
-            })}
-            icon={<X size={12} strokeWidth={2} />}
-            onClick={() => setAgentOfferCommentId(null)}
-          />
-        </div>
-      )}
     </div>
   );
 };
